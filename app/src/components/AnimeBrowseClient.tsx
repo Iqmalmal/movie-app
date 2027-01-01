@@ -211,7 +211,7 @@ export function AnimeBrowseClient() {
             ) : (
               <div className="grid grid-cols-3 gap-x-[8px] gap-y-[22px] md:grid-cols-4 lg:grid-cols-6 [&>*]:min-w-0">
                 {latest.map((item) => (
-                  <MediaCard key={item.mediaKey} item={item} layout="portrait" metaMode="anime-type" titleScale="browse" className="w-full min-w-0" />
+                  <MediaCard key={item.mediaKey} item={item} layout="portrait" metaMode="episode" titleScale="browse" className="w-full min-w-0" />
                 ))}
               </div>
             )}

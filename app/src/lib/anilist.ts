@@ -21,6 +21,7 @@ interface AniListMedia {
   episodes?: number | null;
   duration?: number | null;
   format?: string | null;
+  status?: string | null;
   countryOfOrigin?: string | null;
   genres?: string[] | null;
   isAdult?: boolean | null;
@@ -179,8 +180,64 @@ export async function getPopularAnime() {
   return data.Page.media.map((media) => mapMedia(media));
 }
 
-function todayFuzzyDate(date = new Date()) {
-  return date.getFullYear() * 10000 + (date.getMonth() + 1) * 100 + date.getDate();
+const LATEST_ANIME_PAGE_SIZE = 18;
+const LATEST_ANIME_MAX_PAGES = 5;
+let latestAnimeCache: { expiresAt: number; results: MediaItem[] } | null = null;
+
+async function getRecentlyAiredAnime() {
+  if (latestAnimeCache && latestAnimeCache.expiresAt > Date.now()) {
+    return latestAnimeCache.results;
+  }
+
+  const now = Math.floor(Date.now() / 1000);
+  const lookback = now - 60 * 60 * 24 * 60;
+  const needed = LATEST_ANIME_PAGE_SIZE * LATEST_ANIME_MAX_PAGES;
+  const seen = new Set<number>();
+  const results: MediaItem[] = [];
+
+  for (let page = 1; page <= 8 && results.length < needed; page += 1) {
+    const data = await anilistFetch<{
+      Page: {
+        airingSchedules: {
+          episode: number;
+          media?: AniListMedia | null;
+        }[];
+        pageInfo?: { hasNextPage?: boolean | null };
+      };
+    }>(
+      `query ($page: Int, $from: Int, $to: Int) {
+        Page(page: $page, perPage: 50) {
+          pageInfo { hasNextPage }
+          airingSchedules(airingAt_greater: $from, airingAt_lesser: $to, sort: TIME_DESC) {
+            episode
+            media {
+              ${LIST_FIELDS}
+              isAdult
+              status
+            }
+          }
+        }
+      }`,
+      { page, from: lookback, to: now }
+    );
+
+    for (const entry of data.Page.airingSchedules) {
+      const media = entry.media;
+      if (!media || media.isAdult || media.countryOfOrigin !== "JP" || media.format === "MOVIE") continue;
+      if (media.status === "NOT_YET_RELEASED") continue;
+      if (seen.has(media.id)) continue;
+      seen.add(media.id);
+      const item = mapMedia(media);
+      item.episodeLabel = `Episode ${entry.episode}`;
+      results.push(item);
+      if (results.length >= needed) break;
+    }
+
+    if (!data.Page.pageInfo?.hasNextPage || data.Page.airingSchedules.length === 0) break;
+  }
+
+  latestAnimeCache = { expiresAt: Date.now() + 10 * 60 * 1000, results };
+  return results;
 }
 
 export async function getLatestAnime() {
@@ -188,25 +245,10 @@ export async function getLatestAnime() {
 }
 
 export async function getLatestAnimePage(page = 1) {
-  const safePage = Math.min(5, Math.max(1, Math.trunc(page)));
-  const data = await anilistFetch<{ Page: { media: AniListMedia[] } }>(
-    `query ($page: Int, $startDateLesser: FuzzyDateInt) {
-      Page(page: $page, perPage: 18) {
-        media(
-          type: ANIME
-          isAdult: false
-          countryOfOrigin: JP
-          format_not: MOVIE
-          sort: START_DATE_DESC
-          startDate_lesser: $startDateLesser
-        ) {
-          ${LIST_FIELDS}
-        }
-      }
-    }`,
-    { page: safePage, startDateLesser: todayFuzzyDate() }
-  );
-  return data.Page.media.map((media) => mapMedia(media));
+  const safePage = Math.min(LATEST_ANIME_MAX_PAGES, Math.max(1, Math.trunc(page)));
+  const results = await getRecentlyAiredAnime();
+  const start = (safePage - 1) * LATEST_ANIME_PAGE_SIZE;
+  return results.slice(start, start + LATEST_ANIME_PAGE_SIZE);
 }
 
 export function currentAnimeSeason(date = new Date()) {
