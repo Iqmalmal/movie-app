@@ -239,6 +239,8 @@ export function DetailClient({ item }: { item: MediaItem }) {
             <div className="space-y-3">
               {episodes.map((episode) => {
                 const still = tmdbImage(episode.stillPath, "w500");
+                const hero = tmdbImage(item.backdropPath || item.posterPath, "w780");
+                const cover = still || hero;
                 const episodeHref = getWatchHref(
                   item,
                   season?.seasonNumber || episode.seasonNumber || 1,
@@ -252,7 +254,16 @@ export function DetailClient({ item }: { item: MediaItem }) {
                     className="flex gap-3 rounded-[10px] border border-white/[0.06] bg-[#181818] p-3 transition-colors hover:border-white/20 hover:bg-[#202020]"
                   >
                     <div className="h-[72px] w-[128px] shrink-0 overflow-hidden rounded-[8px] bg-[#101010]">
-                      {still ? <img src={still} alt="" className="h-full w-full object-cover" /> : null}
+                      {cover ? (
+                        <img
+                          src={cover}
+                          alt=""
+                          className="h-full w-full object-cover"
+                          onError={(event) => {
+                            if (hero && event.currentTarget.src !== hero) event.currentTarget.src = hero;
+                          }}
+                        />
+                      ) : null}
                     </div>
                     <div className="min-w-0">
                       <p className="text-[14px] font-semibold text-white">

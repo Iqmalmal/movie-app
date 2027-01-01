@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronLeft, Home } from "lucide-react";
+import { ChevronLeft, Home, LayoutGrid } from "lucide-react";
 import { MediaItem, getMediaHref } from "@/lib/media";
 import { useAppState } from "@/context/AppStateContext";
 import { WatchEpisodeList } from "@/components/WatchEpisodeList";
@@ -20,6 +20,8 @@ export function WatchClient({
   const router = useRouter();
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const detailHref = getMediaHref(item);
+  const tabHref = item.kind === "anime" ? "/browse/anime/" : item.tmdbType === "tv" ? "/browse/tv/" : "/browse/movie/";
+  const tabLabel = item.kind === "anime" ? "Anime" : item.tmdbType === "tv" ? "Shows" : "Movies";
   const { addToHistory, authReady } = useAppState();
 
   useEffect(() => {
@@ -80,11 +82,19 @@ export function WatchClient({
         <div className="flex items-center gap-1 rounded-full border border-white/[0.1] bg-[#141414a8] p-1 backdrop-blur-md">
           <button
             type="button"
-            aria-label="Go back"
-            onClick={() => router.back()}
+            aria-label="Back to details"
+            onClick={() => router.push(detailHref)}
             className="flex h-9 w-9 items-center justify-center rounded-full text-white transition-colors hover:bg-white/15 cursor-pointer"
           >
             <ChevronLeft className="h-5 w-5" />
+          </button>
+          <button
+            type="button"
+            aria-label={tabLabel}
+            onClick={() => router.push(tabHref)}
+            className="flex h-9 w-9 items-center justify-center rounded-full text-white transition-colors hover:bg-white/15 cursor-pointer"
+          >
+            <LayoutGrid className="h-[18px] w-[18px]" />
           </button>
           <button
             type="button"
