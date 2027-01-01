@@ -4,10 +4,10 @@ import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Check, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
-import { ANIME_GENRES, MediaItem, SORTS, YEARS, tmdbImage } from "@/lib/media";
+import { ANIME_GENRES, MediaItem, SORTS, YEARS, tmdbImage, uniqueMediaItems } from "@/lib/media";
 import { MediaCard } from "./MediaCard";
 import { HomeBillboard } from "./HomeBillboard";
-import { LastWatchRow } from "./LastWatchRow";
+import { Pagination, useGridPagination } from "./Pagination";
 
 interface ScheduleItem {
   id: string;
@@ -48,6 +48,10 @@ export function AnimeBrowseClient() {
   const [openMenu, setOpenMenu] = useState<OpenMenu>(null);
   const [latestPage, setLatestPage] = useState(1);
   const [latestLoading, setLatestLoading] = useState(true);
+  const [movieTotal, setMovieTotal] = useState(0);
+  const [movieTotalPages, setMovieTotalPages] = useState(1);
+  const { gridRef, page, pageSize, setPage, resetPage } = useGridPagination();
+  const previousMovieFilters = useRef<string | null>(null);
 
   const activeSortLabel = SORTS.find((item) => item.value === sort)?.label ?? "most popular first";
 
@@ -105,11 +109,28 @@ export function AnimeBrowseClient() {
   }, [latestPage]);
 
   useEffect(() => {
+    const key = `${genre}|${year}|${sort}`;
+    if (previousMovieFilters.current === null) {
+      previousMovieFilters.current = key;
+      return;
+    }
+    if (previousMovieFilters.current !== key) {
+      previousMovieFilters.current = key;
+      const params = new URLSearchParams(window.location.search);
+      params.delete("page");
+      const query = params.toString();
+      router.replace(query ? `${window.location.pathname}?${query}` : window.location.pathname, { scroll: false });
+      resetPage();
+    }
+  }, [genre, year, sort, resetPage, router]);
+
+  useEffect(() => {
     const controller = new AbortController();
     setMoviesLoading(true);
     setMovieError(null);
+    if (!pageSize) return () => controller.abort();
     const moviesFiltered = genre !== "All" || year !== "any year" || sort !== "popular";
-    const loadMovies = (nextSort: string) => {
+    const loadMovies = (nextSort: string, paging?: { page: number; pageSize: number }) => {
       const nextParams = new URLSearchParams({
         kind: "anime",
         format: "movie",
@@ -117,24 +138,34 @@ export function AnimeBrowseClient() {
         year,
         sort: nextSort,
       });
+      if (paging) {
+        nextParams.set("page", String(paging.page));
+        nextParams.set("pageSize", String(paging.pageSize));
+      }
       return fetch(`/api/browse/?${nextParams.toString()}`, { signal: controller.signal }).then(async (response) => {
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || "Could not load anime movies");
-        return (data.results || []) as MediaItem[];
+        return data as { results?: MediaItem[]; total?: number; totalPages?: number; page?: number };
       });
     };
     const request = moviesFiltered
-      ? Promise.all([loadMovies("newest"), loadMovies("popular"), loadMovies(sort)]).then(
+      ? Promise.all([loadMovies("newest"), loadMovies("popular"), loadMovies(sort, { page, pageSize })]).then(
           ([latestResults, popularResults, gridResults]) => {
-            setMovieLatest(latestResults);
-            setMoviePopular(popularResults);
-            setMovies(gridResults);
+            setMovieLatest(latestResults.results || []);
+            setMoviePopular(popularResults.results || []);
+            setMovies(gridResults.results || []);
+            setMovieTotal(gridResults.total || 0);
+            setMovieTotalPages(gridResults.totalPages || 1);
+            if (gridResults.page && gridResults.page !== page) setPage(gridResults.page);
           }
         )
-      : loadMovies(sort).then((results) => {
+      : loadMovies(sort, { page, pageSize }).then((gridResults) => {
           setMovieLatest([]);
           setMoviePopular([]);
-          setMovies(results);
+          setMovies(gridResults.results || []);
+          setMovieTotal(gridResults.total || 0);
+          setMovieTotalPages(gridResults.totalPages || 1);
+          if (gridResults.page && gridResults.page !== page) setPage(gridResults.page);
         });
     request
       .then(() => undefined)
@@ -147,13 +178,12 @@ export function AnimeBrowseClient() {
       })
       .finally(() => setMoviesLoading(false));
     return () => controller.abort();
-  }, [genre, year, sort]);
+  }, [genre, year, sort, page, pageSize, setPage]);
 
   return (
     <main className="min-h-screen bg-[#0f0f0f] pb-[56px] text-[14px] md:pb-[64px] md:text-[15px]">
       <h1 className="sr-only">Anime</h1>
       <HomeBillboard slides={trending.slice(0, 6)} />
-      <LastWatchRow scope="anime" />
       <div
         className="mt-8 grid gap-8 lg:grid-cols-[minmax(0,1fr)_320px]"
         style={{ paddingLeft: "var(--gutter)", paddingRight: "var(--gutter)" }}
@@ -209,9 +239,9 @@ export function AnimeBrowseClient() {
             ) : latest.length === 0 ? (
               <p className="text-[#8c8c8c]">No latest anime titles are listed on this page.</p>
             ) : (
-              <div className="grid grid-cols-3 gap-x-[8px] gap-y-[22px] md:grid-cols-4 lg:grid-cols-6 [&>*]:min-w-0">
-                {latest.map((item) => (
-                  <MediaCard key={item.mediaKey} item={item} layout="portrait" metaMode="episode" titleScale="browse" className="w-full min-w-0" />
+              <div className="grid grid-cols-3 gap-x-1.5 gap-y-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-7 xl:grid-cols-8 2xl:grid-cols-9 [&>*]:min-w-0">
+                {uniqueMediaItems(latest).map((item) => (
+                  <MediaCard key={item.mediaKey} item={item} layout="portrait" metaMode="episode" titleScale="browse" density="hub" className="w-full min-w-0" />
                 ))}
               </div>
             )}
@@ -222,9 +252,9 @@ export function AnimeBrowseClient() {
             {loading ? (
               <p className="text-[#8c8c8c]">Loading popular anime…</p>
             ) : (
-              <div className="grid grid-cols-3 gap-x-[8px] gap-y-[22px] md:grid-cols-4 lg:grid-cols-6 [&>*]:min-w-0">
-                {popular.map((item) => (
-                  <MediaCard key={`popular-${item.mediaKey}`} item={item} layout="portrait" metaMode="anime-type" titleScale="browse" className="w-full min-w-0" />
+              <div className="grid grid-cols-3 gap-x-1.5 gap-y-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-7 xl:grid-cols-8 2xl:grid-cols-9 [&>*]:min-w-0">
+                {uniqueMediaItems(popular).map((item) => (
+                  <MediaCard key={`popular-${item.mediaKey}`} item={item} layout="portrait" metaMode="anime-type" titleScale="browse" density="hub" className="w-full min-w-0" />
                 ))}
               </div>
             )}
@@ -353,23 +383,19 @@ export function AnimeBrowseClient() {
               })}
             </div>
             <div className="mt-6">
-              {moviesLoading ? (
-                <p className="text-[#8c8c8c]">Loading anime movies…</p>
-              ) : movieError ? (
+              {movieError ? (
                 <p className="text-[#8c8c8c]">{movieError}</p>
-              ) : movies.length === 0 ? (
-                <p className="text-[#8c8c8c]">No Japanese anime movies match those filters.</p>
               ) : (
                 <>
-                  {(genre !== "All" || year !== "any year" || sort !== "popular") && (
+                  {(genre !== "All" || year !== "any year" || sort !== "popular") && !moviesLoading && (
                     <div className="mb-8 space-y-8">
                       <div>
                         <h4 className="mb-4 text-[18px] font-semibold text-[#f2f2f2]">
                           {genre !== "All" ? `Latest ${genre} anime movies` : "Latest anime movies"}
                         </h4>
-                        <div className="grid grid-cols-3 gap-x-[8px] gap-y-[22px] md:grid-cols-4 lg:grid-cols-6 [&>*]:min-w-0">
-                          {movieLatest.slice(0, 12).map((item) => (
-                            <MediaCard key={`movie-latest-${item.mediaKey}`} item={item} layout="portrait" metaMode="anime-type" titleScale="browse" className="w-full min-w-0" />
+                        <div className="grid grid-cols-3 gap-x-1.5 gap-y-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-7 xl:grid-cols-8 2xl:grid-cols-9 [&>*]:min-w-0">
+                          {uniqueMediaItems(movieLatest).slice(0, 12).map((item) => (
+                            <MediaCard key={`movie-latest-${item.mediaKey}`} item={item} layout="portrait" metaMode="anime-type" titleScale="browse" density="hub" className="w-full min-w-0" />
                           ))}
                         </div>
                       </div>
@@ -377,17 +403,36 @@ export function AnimeBrowseClient() {
                         <h4 className="mb-4 text-[18px] font-semibold text-[#f2f2f2]">
                           {genre !== "All" ? `Popular ${genre} anime movies` : "Popular anime movies"}
                         </h4>
-                        <div className="grid grid-cols-3 gap-x-[8px] gap-y-[22px] md:grid-cols-4 lg:grid-cols-6 [&>*]:min-w-0">
-                          {moviePopular.slice(0, 12).map((item) => (
-                            <MediaCard key={`movie-popular-${item.mediaKey}`} item={item} layout="portrait" metaMode="anime-type" titleScale="browse" className="w-full min-w-0" />
+                        <div className="grid grid-cols-3 gap-x-1.5 gap-y-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-7 xl:grid-cols-8 2xl:grid-cols-9 [&>*]:min-w-0">
+                          {uniqueMediaItems(moviePopular).slice(0, 12).map((item) => (
+                            <MediaCard key={`movie-popular-${item.mediaKey}`} item={item} layout="portrait" metaMode="anime-type" titleScale="browse" density="hub" className="w-full min-w-0" />
                           ))}
                         </div>
                       </div>
                     </div>
                   )}
-                  <div className="grid grid-cols-3 gap-x-[8px] gap-y-[22px] md:grid-cols-4 lg:grid-cols-6 [&>*]:min-w-0">
-                    {movies.map((item) => (
-                      <MediaCard key={`movie-${item.mediaKey}`} item={item} layout="portrait" metaMode="anime-type" titleScale="browse" className="w-full min-w-0" />
+                  <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                    <h4 className="text-[18px] font-semibold text-[#f2f2f2]">Anime movies</h4>
+                    {!moviesLoading ? (
+                      <Pagination
+                        page={page}
+                        totalPages={movieTotalPages}
+                        total={movieTotal}
+                        shown={movies.length}
+                        onPage={setPage}
+                      />
+                    ) : null}
+                  </div>
+                  {moviesLoading ? <p className="mb-3 text-[#8c8c8c]">Loading anime movies…</p> : null}
+                  {!moviesLoading && movies.length === 0 ? (
+                    <p className="text-[#8c8c8c]">No Japanese anime movies match those filters.</p>
+                  ) : null}
+                  <div
+                    ref={gridRef}
+                    className="grid scroll-mt-[96px] grid-cols-3 gap-x-1.5 gap-y-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-7 xl:grid-cols-8 2xl:grid-cols-9 [&>*]:min-w-0"
+                  >
+                    {uniqueMediaItems(movies).map((item) => (
+                      <MediaCard key={`movie-${item.mediaKey}`} item={item} layout="portrait" metaMode="anime-type" titleScale="browse" density="hub" className="w-full min-w-0" />
                     ))}
                   </div>
                 </>

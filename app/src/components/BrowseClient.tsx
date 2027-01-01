@@ -557,7 +557,8 @@ export function BrowseClient({ kind }: BrowseClientProps) {
           <p className="text-[14px] text-[#8c8c8c] md:text-[15px]">
             {loading ? "Loading titles…" : (
               <>
-                Showing <strong className="font-semibold text-white">{pagedMovieGrid ? total : items.length}</strong> titles
+                Showing <strong className="font-semibold text-white">{items.length}</strong>
+                {pagedMovieGrid ? <> out of <strong className="font-semibold text-white">{total}</strong></> : <> titles</>}
               </>
             )}
           </p>
@@ -576,7 +577,7 @@ export function BrowseClient({ kind }: BrowseClientProps) {
               </button>
             )}
             {pagedMovieGrid && !loading && !error ? (
-              <Pagination page={page} totalPages={totalPages} total={total} onPage={setPage} />
+              <Pagination page={page} totalPages={totalPages} total={total} shown={items.length} showCount={false} onPage={setPage} />
             ) : null}
           </div>
         </div>

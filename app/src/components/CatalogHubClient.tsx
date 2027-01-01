@@ -145,7 +145,7 @@ export function CatalogHubClient({
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
               <h2 className="text-[18px] font-semibold text-[#f2f2f2] md:text-[22px]">{title}</h2>
               {!loading && !error ? (
-                <Pagination page={page} totalPages={totalPages} total={total} onPage={setPage} />
+                <Pagination page={page} totalPages={totalPages} total={total} shown={primary.length} onPage={setPage} />
               ) : null}
             </div>
             <div ref={gridRef} className={`${gridClass} scroll-mt-[96px]`}>

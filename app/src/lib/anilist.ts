@@ -53,18 +53,23 @@ const LIST_FIELDS = `
 `;
 
 async function anilistFetch<T>(query: string, variables: Record<string, unknown> = {}): Promise<T> {
-  const response = await fetch(ANILIST_URL, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Accept: "application/json",
-    },
-    body: JSON.stringify({ query, variables }),
-    next: { revalidate: 1800 },
-  });
+  let response: Response | null = null;
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    response = await fetch(ANILIST_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify({ query, variables }),
+      next: { revalidate: 1800 },
+    });
+    if (response.status !== 429) break;
+    await new Promise((resolve) => setTimeout(resolve, 700 * (attempt + 1)));
+  }
 
-  if (!response.ok) {
-    throw new Error(`AniList request failed (${response.status})`);
+  if (!response?.ok) {
+    throw new Error(`AniList request failed (${response?.status || 0})`);
   }
 
   const payload = (await response.json()) as { data?: T; errors?: { message: string }[] };
@@ -357,42 +362,160 @@ export async function searchAnime(query: string) {
   return data.Page.media.map((media) => mapMedia(media));
 }
 
+function animeDiscoverVariables(options: {
+  genre?: string;
+  year?: string;
+  sort?: string;
+  format?: "movie" | "series";
+}) {
+  return Object.fromEntries(
+    Object.entries({
+      genre: options.genre && options.genre !== "All" ? options.genre : undefined,
+      sort: [options.sort === "newest" ? "START_DATE_DESC" : sortValue(options.sort)],
+      format: options.format === "movie" ? "MOVIE" : undefined,
+      formatNot: options.format === "series" ? "MOVIE" : undefined,
+      ...yearFilter(options.year),
+    }).filter(([, value]) => value !== undefined)
+  );
+}
+
+const ANIME_DISCOVER_QUERY = `query ($page: Int, $perPage: Int, $genre: String, $sort: [MediaSort], $seasonYear: Int, $startDate_greater: FuzzyDateInt, $startDate_lesser: FuzzyDateInt, $format: MediaFormat, $formatNot: MediaFormat) {
+  Page(page: $page, perPage: $perPage) {
+    pageInfo { total lastPage }
+    media(
+      type: ANIME
+      isAdult: false
+      countryOfOrigin: JP
+      genre: $genre
+      sort: $sort
+      seasonYear: $seasonYear
+      startDate_greater: $startDate_greater
+      startDate_lesser: $startDate_lesser
+      format: $format
+      format_not: $formatNot
+    ) {
+      ${LIST_FIELDS}
+    }
+  }
+}`;
+
+async function fetchAnimeDiscoverPage(
+  options: {
+    genre?: string;
+    year?: string;
+    sort?: string;
+    format?: "movie" | "series";
+  },
+  page: number,
+  perPage: number
+) {
+  return anilistFetch<{ Page: { pageInfo?: { total?: number | null; lastPage?: number | null }; media: AniListMedia[] } }>(
+    ANIME_DISCOVER_QUERY,
+    { page, perPage, ...animeDiscoverVariables(options) }
+  );
+}
+
 export async function discoverAnime(options: {
   genre?: string;
   year?: string;
   sort?: string;
   format?: "movie" | "series";
 }) {
-  const data = await anilistFetch<{ Page: { media: AniListMedia[] } }>(
-    `query ($genre: String, $sort: [MediaSort], $seasonYear: Int, $startDate_greater: FuzzyDateInt, $startDate_lesser: FuzzyDateInt, $format: MediaFormat, $formatNot: MediaFormat) {
-      Page(page: 1, perPage: 24) {
-        media(
-          type: ANIME
-          isAdult: false
-          countryOfOrigin: JP
-          genre: $genre
-          sort: $sort
-          seasonYear: $seasonYear
-          startDate_greater: $startDate_greater
-          startDate_lesser: $startDate_lesser
-          format: $format
-          format_not: $formatNot
-        ) {
-          ${LIST_FIELDS}
-        }
-      }
-    }`,
-    Object.fromEntries(
-      Object.entries({
-        genre: options.genre && options.genre !== "All" ? options.genre : undefined,
-        sort: [options.sort === "newest" ? "START_DATE_DESC" : sortValue(options.sort)],
-        format: options.format === "movie" ? "MOVIE" : undefined,
-        formatNot: options.format === "series" ? "MOVIE" : undefined,
-        ...yearFilter(options.year),
-      }).filter(([, value]) => value !== undefined)
-    )
-  );
+  const data = await fetchAnimeDiscoverPage(options, 1, 24);
   return data.Page.media.map((media) => mapMedia(media));
+}
+
+const ANILIST_PAGE_SIZE = 50;
+const ANILIST_MAX_ENTRIES = 5000;
+const animeMovieCountCache = new Map<string, { expires: number; promise: Promise<number> }>();
+
+async function countAnimeMovies(options: {
+  genre?: string;
+  year?: string;
+  sort?: string;
+  format?: "movie" | "series";
+}) {
+  const cacheKey = JSON.stringify(options);
+  const cached = animeMovieCountCache.get(cacheKey);
+  if (cached && cached.expires > Date.now()) return cached.promise;
+
+  const promise = (async () => {
+    const maxPages = Math.ceil(ANILIST_MAX_ENTRIES / ANILIST_PAGE_SIZE);
+    let low = 1;
+    let high = maxPages;
+    let lastPage = 0;
+    let lastCount = 0;
+    while (low <= high) {
+      const mid = Math.floor((low + high) / 2);
+      const data = await fetchAnimeDiscoverPage(options, mid, ANILIST_PAGE_SIZE);
+      const count = data.Page.media?.length || 0;
+      if (count > 0) {
+        lastPage = mid;
+        lastCount = count;
+        low = mid + 1;
+      } else {
+        high = mid - 1;
+      }
+    }
+    if (lastPage === 0) return 0;
+    return Math.min(ANILIST_MAX_ENTRIES, (lastPage - 1) * ANILIST_PAGE_SIZE + lastCount);
+  })();
+
+  animeMovieCountCache.set(cacheKey, { expires: Date.now() + 30 * 60 * 1000, promise });
+  try {
+    return await promise;
+  } catch (error) {
+    animeMovieCountCache.delete(cacheKey);
+    throw error;
+  }
+}
+
+async function sliceAnimeMovies(
+  options: {
+    genre?: string;
+    year?: string;
+    sort?: string;
+    format?: "movie" | "series";
+  },
+  start: number,
+  size: number,
+  total: number
+) {
+  const end = Math.min(start + size, total);
+  if (start >= end) return [];
+  const firstPage = Math.floor(start / ANILIST_PAGE_SIZE) + 1;
+  const lastPage = Math.floor((end - 1) / ANILIST_PAGE_SIZE) + 1;
+  const pages: AniListMedia[] = [];
+  for (let page = firstPage; page <= lastPage; page += 1) {
+    const data = await fetchAnimeDiscoverPage(options, page, ANILIST_PAGE_SIZE);
+    pages.push(...(data.Page.media || []));
+  }
+  const offset = start - (firstPage - 1) * ANILIST_PAGE_SIZE;
+  return pages.slice(offset, offset + (end - start)).map((media) => mapMedia(media));
+}
+
+export async function discoverAnimePage(
+  options: {
+    genre?: string;
+    year?: string;
+    sort?: string;
+    format?: "movie" | "series";
+  },
+  page: number,
+  pageSize: number
+) {
+  const size = Math.max(1, Math.floor(pageSize) || 1);
+  const total = await countAnimeMovies(options);
+  const totalPages = Math.max(1, Math.ceil(total / size) || 1);
+  const safePage = Math.min(Math.max(1, Math.floor(page) || 1), totalPages);
+  const start = (safePage - 1) * size;
+  return {
+    results: await sliceAnimeMovies(options, start, size, total),
+    total,
+    page: safePage,
+    pageSize: size,
+    totalPages,
+  };
 }
 
 export async function getAnimeDetails(id: string): Promise<MediaItem | null> {

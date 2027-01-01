@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { MediaKind } from "@/lib/media";
-import { discoverAnime, getLatestAnimePage } from "@/lib/anilist";
+import { discoverAnime, discoverAnimePage, getLatestAnimePage } from "@/lib/anilist";
 import { discoverBrowse, discoverBrowsePage, hasTmdbToken } from "@/lib/tmdb";
 
 export async function GET(request: NextRequest) {
@@ -14,6 +14,20 @@ export async function GET(request: NextRequest) {
     if (kind === "anime") {
       const sort = params.get("sort") || "popular";
       const format = params.get("format") === "movie" ? "movie" : "series";
+      const pageSize = Number(params.get("pageSize") || "0");
+      if (format === "movie" && pageSize > 0) {
+        const paged = await discoverAnimePage(
+          {
+            genre: params.get("genre") || "All",
+            year: params.get("year") || "any year",
+            sort,
+            format,
+          },
+          Number(params.get("page") || "1"),
+          pageSize
+        );
+        return NextResponse.json(paged);
+      }
       const results =
         format === "series" &&
         sort === "newest" &&

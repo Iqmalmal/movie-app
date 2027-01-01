@@ -91,11 +91,15 @@ export function Pagination({
   page,
   totalPages,
   total,
+  shown,
+  showCount = true,
   onPage,
 }: {
   page: number;
   totalPages: number;
   total: number;
+  shown: number;
+  showCount?: boolean;
   onPage: (page: number) => void;
 }) {
   if (totalPages <= 1 && total === 0) return null;
@@ -103,9 +107,11 @@ export function Pagination({
 
   return (
     <div className="flex flex-wrap items-center justify-end gap-2">
-      <p className="text-[13px] text-[#8c8c8c]">
-        {total} {total === 1 ? "title" : "titles"}
-      </p>
+      {showCount ? (
+        <p className="text-[13px] text-[#8c8c8c]">
+          Showing {shown} out of {total}
+        </p>
+      ) : null}
       <div className="flex flex-wrap items-center gap-1.5">
         <button
           type="button"
