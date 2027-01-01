@@ -13,6 +13,7 @@ interface MediaCardProps {
   plainArt?: boolean;
   showImage?: boolean;
   titleScale?: "home" | "browse";
+  density?: "default" | "hub";
 }
 
 export function MediaCard({
@@ -21,11 +22,15 @@ export function MediaCard({
   metaMode = "rating",
   className = "",
   titleScale = "home",
+  density = "default",
 }: MediaCardProps) {
   const titleClass =
-    titleScale === "browse"
-      ? "text-[14px] md:text-[16px]"
-      : "text-[15px] lg:text-[16px]";
+    density === "hub"
+      ? "text-[12px] md:text-[13px]"
+      : titleScale === "browse"
+        ? "text-[14px] md:text-[16px]"
+        : "text-[15px] lg:text-[16px]";
+  const metaClass = density === "hub" ? "text-[11px] md:text-[12px]" : "text-[14px]";
   const href = getMediaHref(item);
   const typeLabel =
     item.kind === "anime"
@@ -61,9 +66,9 @@ export function MediaCard({
         />
       </div>
 
-      <div className="mt-[3px] space-y-0.5 px-0.5 pb-[10px]">
+      <div className={`space-y-0.5 px-0.5 ${density === "hub" ? "mt-1 pb-1" : "mt-[3px] pb-[10px]"}`}>
         {metaMode === "episode" && item.episodeLabel ? (
-          <span className="flex items-center gap-[4.2px] text-[14px] text-[#8c8c8c]">
+          <span className={`flex items-center gap-[4.2px] text-[#8c8c8c] ${metaClass}`}>
             <span className="inline-flex items-center gap-1 text-[#f2f2f2] font-medium">
               <span aria-hidden="true">★</span>
               {item.rating.toFixed(1)}
@@ -72,13 +77,13 @@ export function MediaCard({
             <span>{item.episodeLabel}</span>
           </span>
         ) : metaMode === "anime-type" ? (
-          <span className="flex items-center gap-[4.2px] text-[14px] text-[#8c8c8c]">
+          <span className={`flex items-center gap-[4.2px] text-[#8c8c8c] ${metaClass}`}>
             <span>Anime</span>
             <span className="h-[3px] w-[3px] rounded-full bg-[#8c8c8c]" aria-hidden="true" />
             <span>{item.tmdbType === "tv" ? "TV" : "Movie"}</span>
           </span>
         ) : (
-          <span className="flex items-center gap-[4.2px] text-[14px] text-[#8c8c8c]">
+          <span className={`flex items-center gap-[4.2px] text-[#8c8c8c] ${metaClass}`}>
             <span className="inline-flex items-center gap-1 text-[#f2f2f2] font-medium">
               <span aria-hidden="true">★</span>
               {item.rating.toFixed(1)}
