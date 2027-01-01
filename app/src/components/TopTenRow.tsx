@@ -2,14 +2,14 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Play, Star } from "lucide-react";
-import { MediaItem, getMediaHref } from "@/lib/media";
+import { MediaItem, getMediaHref, getWatchHref } from "@/lib/media";
 import { PosterArt } from "./PosterArt";
 import { ScrollRow } from "./ScrollRow";
-import { useAppState } from "@/context/AppStateContext";
 
 export function TopTenRow({ items }: { items: MediaItem[] }) {
-  const { openPlayer } = useAppState();
+  const router = useRouter();
   const [wide, setWide] = useState(true);
   const featured = items[0];
   const rest = items.slice(1);
@@ -62,7 +62,7 @@ export function TopTenRow({ items }: { items: MediaItem[] }) {
               </p>
             </div>
             <div className="mt-3">
-              <button type="button" onClick={() => openPlayer(featured, "trailer")} className="mv-btn mv-btn--secondary mv-btn--sm">
+              <button type="button" onClick={() => router.push(getWatchHref(featured))} className="mv-btn mv-btn--secondary mv-btn--sm">
                 <Play className="h-3 w-3 fill-white" />
                 See trailer
               </button>
@@ -96,7 +96,7 @@ export function TopTenRow({ items }: { items: MediaItem[] }) {
                   {featured.description}
                 </p>
               </Link>
-              <button type="button" onClick={() => openPlayer(featured, "trailer")} className="mv-btn mv-btn--secondary wide-trailer absolute bottom-5 left-5 z-20">
+              <button type="button" onClick={() => router.push(getWatchHref(featured))} className="mv-btn mv-btn--secondary wide-trailer absolute bottom-5 left-5 z-20">
                 <Play className="h-4 w-4 fill-white" />
                 See trailer
               </button>

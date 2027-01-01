@@ -86,6 +86,18 @@ export function getMediaHref(item: Pick<MediaItem, "id" | "tmdbType" | "kind">):
   return item.tmdbType === "tv" ? `/tv/${item.id}/` : `/movie/${item.id}/`;
 }
 
+export function getWatchHref(
+  item: Pick<MediaItem, "id" | "tmdbType" | "kind">,
+  season = 1,
+  episode = 1
+): string {
+  const safeSeason = Math.max(1, Math.floor(season) || 1);
+  const safeEpisode = Math.max(1, Math.floor(episode) || 1);
+  if (item.kind === "anime") return `/anime/${item.id}/${safeEpisode}/`;
+  if (item.tmdbType === "tv") return `/tv/${item.id}/${safeSeason}/${safeEpisode}/`;
+  return `/movie/${item.id}/watch/`;
+}
+
 export function tmdbImage(path: string | null | undefined, size: "w342" | "w500" | "w780" | "w1280" | "original" = "w500") {
   if (!path) return null;
   if (path.startsWith("http://") || path.startsWith("https://")) return path;

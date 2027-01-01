@@ -1,0 +1,80 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { ChevronLeft, Home } from "lucide-react";
+import { MediaItem, getMediaHref } from "@/lib/media";
+
+const BIG_BUCK_BUNNY = "https://www.youtube.com/embed/aqz-KE-bpKQ?autoplay=1";
+
+export function WatchClient({
+  item,
+  season,
+  episode,
+}: {
+  item: MediaItem;
+  season?: number;
+  episode?: number;
+}) {
+  const router = useRouter();
+  const detailHref = getMediaHref(item);
+  const subtitle =
+    item.kind === "anime" && episode
+      ? `Episode ${episode}`
+      : item.tmdbType === "tv" && season && episode
+        ? `Season ${season} · Episode ${episode}`
+        : "Movie";
+
+  return (
+    <div className="min-h-screen bg-[#0f0f0f] text-[#f2f2f2]">
+      <div
+        className="flex items-center justify-between pt-4"
+        style={{ paddingLeft: "var(--gutter)", paddingRight: "var(--gutter)" }}
+      >
+        <div className="flex items-center gap-1 rounded-full border border-white/[0.1] bg-[#141414a8] p-1 backdrop-blur-md">
+          <button
+            type="button"
+            aria-label="Go back"
+            onClick={() => router.back()}
+            className="flex h-9 w-9 items-center justify-center rounded-full text-white transition-colors hover:bg-white/15 cursor-pointer"
+          >
+            <ChevronLeft className="h-5 w-5" />
+          </button>
+          <button
+            type="button"
+            aria-label="Home"
+            onClick={() => router.push("/")}
+            className="flex h-9 w-9 items-center justify-center rounded-full text-white transition-colors hover:bg-white/15 cursor-pointer"
+          >
+            <Home className="h-[18px] w-[18px]" />
+          </button>
+        </div>
+        <Link prefetch={false} href={detailHref} className="text-[13px] font-medium text-[#c9fb00] hover:underline">
+          Back to details
+        </Link>
+      </div>
+
+      <main className="mx-auto w-full max-w-[1120px] px-4 pb-16 pt-8 md:px-8">
+        <p className="text-[13px] font-medium uppercase tracking-[0.08em] text-[#c9fb00]">{subtitle}</p>
+        <h1 className="mt-2 text-[28px] font-bold tracking-[-0.03em] text-white md:text-[40px]">{item.title}</h1>
+        <p className="mt-2 max-w-[640px] text-[14px] leading-relaxed text-[#8c8c8c]">
+          {item.year || "—"}
+          {item.rating ? ` · ${item.rating.toFixed(1)}` : ""}
+        </p>
+
+        <div className="mt-6 overflow-hidden rounded-[16px] border border-white/[0.08] bg-[#181818] shadow-[0_18px_50px_rgba(0,0,0,0.45)]">
+          <iframe
+            title={`${item.title} player`}
+            src={BIG_BUCK_BUNNY}
+            width="100%"
+            height="500"
+            frameBorder="0"
+            allow="autoplay *; fullscreen *"
+            allowFullScreen
+            className="block h-[220px] w-full bg-black sm:h-[360px] md:h-[500px]"
+          />
+        </div>
+      </main>
+    </div>
+  );
+}

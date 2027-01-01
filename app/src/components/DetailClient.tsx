@@ -16,7 +16,7 @@ import {
   ThumbsDown,
   Star,
 } from "lucide-react";
-import { MediaItem, tmdbImage } from "@/lib/media";
+import { MediaItem, getWatchHref, tmdbImage } from "@/lib/media";
 import { PosterArt } from "./PosterArt";
 import { ScrollRow } from "./ScrollRow";
 import { MediaCard } from "./MediaCard";
@@ -31,7 +31,6 @@ export function DetailClient({ item }: { item: MediaItem }) {
     toggleVote,
     muted,
     toggleMuted,
-    openPlayer,
     notify,
   } = useAppState();
 
@@ -40,6 +39,11 @@ export function DetailClient({ item }: { item: MediaItem }) {
   const recommendations = item.recommendations || [];
   const [seasonIndex, setSeasonIndex] = useState(0);
   const season = item.seasons?.[seasonIndex];
+  const watchHref = getWatchHref(
+    item,
+    season?.seasonNumber || 1,
+    season?.episodes?.[0]?.episodeNumber || 1
+  );
 
   return (
     <div className="min-h-screen bg-[#0f0f0f] pb-[40px] text-[16px] md:pb-[6px] lg:pb-[83px]" style={{ fontSize: 16 }}>
@@ -137,7 +141,7 @@ export function DetailClient({ item }: { item: MediaItem }) {
                 <p className="mt-4 max-w-[544px] text-[16px] leading-[1.55] text-white/90">{item.description}</p>
 
                 <div className="mt-6 flex items-center gap-3">
-                  <button type="button" onClick={() => openPlayer(item, "trailer")} className="mv-btn mv-btn--primary">
+                  <button type="button" onClick={() => router.push(watchHref)} className="mv-btn mv-btn--primary">
                     <Play className="h-[18px] w-[18px] fill-[#0f0f0f]" />
                     Watch trailer
                   </button>
@@ -149,7 +153,7 @@ export function DetailClient({ item }: { item: MediaItem }) {
               </div>
 
               <div className="mt-4 w-full md:hidden">
-                <button type="button" onClick={() => openPlayer(item, "trailer")} className="mv-btn mv-btn--primary w-full">
+                <button type="button" onClick={() => router.push(watchHref)} className="mv-btn mv-btn--primary w-full">
                   <Play className="h-[18px] w-[18px] fill-[#0f0f0f]" />
                   Watch trailer
                 </button>

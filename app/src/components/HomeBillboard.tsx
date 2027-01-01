@@ -2,14 +2,14 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Play, Info, Star } from "lucide-react";
-import { MediaItem, getMediaHref } from "@/lib/media";
+import { MediaItem, getMediaHref, getWatchHref } from "@/lib/media";
 import { PosterArt } from "./PosterArt";
-import { useAppState } from "@/context/AppStateContext";
 
 export function HomeBillboard({ slides: heroSlides }: { slides: MediaItem[] }) {
   const [active, setActive] = useState(0);
-  const { openPlayer } = useAppState();
+  const router = useRouter();
 
   useEffect(() => {
     if (heroSlides.length === 0) return;
@@ -103,7 +103,7 @@ export function HomeBillboard({ slides: heroSlides }: { slides: MediaItem[] }) {
                   <div className="mt-5 flex w-full items-center gap-3 md:w-auto">
                     <button
                       type="button"
-                      onClick={() => openPlayer(slide, "trailer")}
+                      onClick={() => router.push(getWatchHref(slide))}
                       className="mv-btn mv-btn--primary w-full md:w-auto"
                     >
                       <Play className="h-[18px] w-[18px] fill-[#0f0f0f] text-[#0f0f0f]" />
