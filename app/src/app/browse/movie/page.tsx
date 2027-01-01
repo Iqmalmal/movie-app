@@ -4,8 +4,8 @@ import { Footer } from "@/components/Footer";
 import { BrowseClient } from "@/components/BrowseClient";
 
 export const metadata: Metadata = {
-  title: "Movies | Movy",
-  description: "Discover the latest and greatest films.",
+  title: "Movies | Mal-VHS",
+  description: "Browse popular movies from TMDB.",
 };
 
 export default function BrowseMoviesPage() {

@@ -4,8 +4,8 @@ import { Footer } from "@/components/Footer";
 import { BrowseClient } from "@/components/BrowseClient";
 
 export const metadata: Metadata = {
-  title: "Shows | Movy",
-  description: "Binge-worthy series and episodes.",
+  title: "Shows | Mal-VHS",
+  description: "Browse popular series from TMDB.",
 };
 
 export default function BrowseTvPage() {

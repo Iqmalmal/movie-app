@@ -1,5 +1,19 @@
 import React from "react";
-import { ArtMotif } from "@/data/catalog";
+
+export type ArtMotif =
+  | "horizon"
+  | "monolith"
+  | "aurora"
+  | "neon"
+  | "ember"
+  | "eclipse"
+  | "prism"
+  | "storm"
+  | "arcade"
+  | "velvet"
+  | "noir"
+  | "glacier";
+
 
 interface CinematicArtProps {
   palette: [string, string, string];

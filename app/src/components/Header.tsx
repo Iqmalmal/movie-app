@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   Search,
   User,
@@ -16,13 +16,13 @@ import {
   Clapperboard,
   Tv,
   Sparkles,
-  ArrowUpRight,
   Star,
+  Dices,
 } from "lucide-react";
 import { BrandLogo } from "./BrandLogo";
-import { CATALOG, getMediaHref } from "@/data/catalog";
+import { MediaItem, getMediaHref } from "@/lib/media";
 import { useAppState } from "@/context/AppStateContext";
-import { CinematicArt } from "./ArtworkCard";
+import { PosterArt } from "./PosterArt";
 
 const NAV_ITEMS = [
   { label: "Home", href: "/" },
@@ -31,14 +31,25 @@ const NAV_ITEMS = [
   { label: "Anime", href: "/browse/anime/" },
 ];
 
+function randomKindForPath(pathname: string) {
+  if (pathname.startsWith("/browse/anime") || pathname.startsWith("/anime/")) return "anime";
+  if (pathname.startsWith("/browse/tv") || pathname.startsWith("/tv/")) return "tv";
+  if (pathname.startsWith("/browse/movie") || pathname.startsWith("/movie/")) return "movie";
+  const kinds = ["movie", "tv", "anime"] as const;
+  return kinds[Math.floor(Math.random() * kinds.length)];
+}
+
 export function Header() {
   const pathname = usePathname() || "/";
+  const router = useRouter();
   const { showAds, setShowAds, openAuth, openLibrary, user, logout, lastWatchedTitle } = useAppState();
 
   const [scrolled, setScrolled] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  const [searchResults, setSearchResults] = useState<MediaItem[]>([]);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [randomBusy, setRandomBusy] = useState(false);
 
   const searchInputRef = useRef<HTMLInputElement>(null);
   const searchWrapRef = useRef<HTMLDivElement>(null);
@@ -98,17 +109,44 @@ export function Header() {
     return pathname.startsWith(href.replace(/\/$/, ""));
   };
 
-  const results = searchQuery.trim()
-    ? CATALOG.filter((item) => {
-        if (item.compactOnly) return false;
-        const q = searchQuery.trim().toLowerCase();
-        return (
-          item.title.toLowerCase().includes(q) ||
-          item.genres.some((g) => g.toLowerCase().includes(q)) ||
-          String(item.year).includes(q)
-        );
-      }).slice(0, 6)
-    : [];
+  useEffect(() => {
+    const query = searchQuery.trim();
+    if (!query) {
+      setSearchResults([]);
+      return;
+    }
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      fetch(`/api/search/?q=${encodeURIComponent(query)}`, { signal: controller.signal })
+        .then(async (response) => {
+          const data = await response.json();
+          setSearchResults(response.ok ? data.results || [] : []);
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) setSearchResults([]);
+        });
+    }, 250);
+    return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+    };
+  }, [searchQuery]);
+
+  const results = searchResults;
+
+  const pickRandomTitle = async () => {
+    if (randomBusy) return;
+    setRandomBusy(true);
+    try {
+      const kind = randomKindForPath(pathname);
+      const response = await fetch(`/api/random/?kind=${kind}`);
+      const data = await response.json();
+      if (!response.ok || !data.result) throw new Error(data.error || "Could not pick a title");
+      router.push(getMediaHref(data.result));
+    } catch {
+      setRandomBusy(false);
+    }
+  };
 
   return (
     <>
@@ -144,7 +182,7 @@ export function Header() {
             <Link prefetch={false}
               href="/"
               className="relative z-10 mr-4 shrink-0 rounded-[4px] drop-shadow-[0_2px_10px_rgba(0,0,0,0.45)] lg:mr-8"
-              aria-label="Movy home"
+              aria-label="Mal-VHS home"
             >
               <BrandLogo className="h-8 w-auto lg:h-9" />
             </Link>
@@ -168,18 +206,20 @@ export function Header() {
                     </Link>
                   );
                 })}
-                <Link prefetch={false}
-                  href="/browse/movie/"
-                  className="relative z-[1] inline-flex h-8 items-center gap-1 rounded-full px-2.5 text-[13px] lg:px-3.5 lg:text-[14px] text-[#ffffffc0] hover:text-white transition-colors duration-200"
-                >
-                  <span>API</span>
-                  <ArrowUpRight className="h-3.5 w-3.5 opacity-75" />
-                </Link>
               </div>
             </nav>
 
           {/* Right: Search + Account Menu (Desktop) */}
           <div className="ml-auto hidden md:flex items-center gap-2">
+            <button
+              type="button"
+              aria-label="Pick a random title"
+              onClick={() => void pickRandomTitle()}
+              disabled={randomBusy}
+              className="flex h-10 w-10 items-center justify-center rounded-full text-white transition-colors hover:bg-white/15 cursor-pointer disabled:opacity-60"
+            >
+              <Dices className="h-[19px] w-[19px]" />
+            </button>
             {/* Expandable Search matching state-1.png */}
             <div ref={searchWrapRef} className="relative flex items-center">
               {searchOpen ? (
@@ -229,7 +269,7 @@ export function Header() {
                     <div className="flex flex-col gap-1">
                       {results.map((item) => (
                         <Link prefetch={false}
-                          key={item.id}
+                          key={item.mediaKey}
                           href={getMediaHref(item)}
                           onClick={() => {
                             setSearchOpen(false);
@@ -238,12 +278,7 @@ export function Header() {
                           className="flex items-center gap-3 rounded-[8px] p-2 transition-colors hover:bg-white/[0.08]"
                         >
                           <div className="h-12 w-20 shrink-0 overflow-hidden rounded-[6px]">
-                            <CinematicArt
-                              palette={item.palette}
-                              motif={item.motif}
-                              variant="landscape"
-                              className="h-full w-full"
-                            />
+                            <PosterArt item={item} variant="backdrop" className="h-full w-full" />
                           </div>
                           <div className="min-w-0 flex-1">
                             <p className="truncate text-[14px] font-semibold text-[#f2f2f2]">
@@ -356,7 +391,7 @@ export function Header() {
                       aria-label="Show ads"
                       onClick={() => setShowAds(!showAds)}
                       className={`relative h-[22px] w-[38px] rounded-full transition-colors cursor-pointer ${
-                        showAds ? "bg-[#e50914]" : "bg-[#4d4d4d]"
+                        showAds ? "bg-[#c9fb00]" : "bg-[#4d4d4d]"
                       }`}
                     >
                       <span
@@ -455,6 +490,15 @@ export function Header() {
           </Link>
           <button
             type="button"
+            aria-label="Pick a random title"
+            onClick={() => void pickRandomTitle()}
+            disabled={randomBusy}
+            className="flex h-10 w-10 items-center justify-center rounded-full text-[#b3b3b3] hover:text-white cursor-pointer disabled:opacity-60"
+          >
+            <Dices className="h-[19px] w-[19px]" />
+          </button>
+          <button
+            type="button"
             aria-label="Search"
             onClick={() => setSearchOpen((o) => !o)}
             className="flex h-10 w-10 items-center justify-center rounded-full text-[#b3b3b3] hover:text-white cursor-pointer"
@@ -501,7 +545,7 @@ export function Header() {
             <div className="mt-3 flex flex-col gap-1 max-h-[60vh] overflow-y-auto">
               {results.map((item) => (
                 <Link prefetch={false}
-                  key={item.id}
+                  key={item.mediaKey}
                   href={getMediaHref(item)}
                   onClick={() => {
                     setSearchOpen(false);
@@ -510,7 +554,7 @@ export function Header() {
                   className="flex items-center gap-3 rounded-[8px] p-2 hover:bg-white/[0.08]"
                 >
                   <div className="h-12 w-20 shrink-0 overflow-hidden rounded-[6px]">
-                    <CinematicArt palette={item.palette} motif={item.motif} className="h-full w-full" />
+                    <PosterArt item={item} variant="backdrop" className="h-full w-full" />
                   </div>
                   <div className="min-w-0">
                     <p className="truncate text-[14px] font-semibold text-white">{item.title}</p>

@@ -2,7 +2,7 @@
 
 import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from "react";
 import { AppwriteException, Models } from "appwrite";
-import { MediaItem } from "@/data/catalog";
+import { MediaItem } from "@/lib/media";
 import {
   ensureProfile,
   getCurrentUser,
@@ -87,6 +87,17 @@ function readGuestState(): GuestState {
     };
   } catch {
     return fallback;
+  }
+}
+
+function clearGuestState() {
+  try {
+    localStorage.removeItem(GUEST_KEYS.watchlist);
+    localStorage.removeItem(GUEST_KEYS.history);
+    localStorage.removeItem(GUEST_KEYS.votes);
+    localStorage.removeItem(GUEST_KEYS.ads);
+  } catch {
+    // ignore storage errors
   }
 }
 
@@ -279,7 +290,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
 
   const openPlayer = useCallback(
     (item: MediaItem, mode: "play" | "trailer" = "play") => {
-      if (mode === "play") addToHistory(item.id, item.title);
+      if (mode === "play" || mode === "trailer") addToHistory(item.mediaKey, item.title);
       setActiveModal({ type: "player", item, mode });
     },
     [addToHistory]
@@ -303,6 +314,8 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
       await ensureProfile(nextUser);
       if (mergeGuest) {
         await mergeGuestData(authUser.id, guestRef.current);
+        clearGuestState();
+        guestRef.current = { watchlist: [], history: [], votes: {}, showAds: true };
       }
       await applyAccountState(authUser);
     },

@@ -12,9 +12,9 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "Movy - Watch Free Movies & TV Shows Online",
+  title: "Mal-VHS - Movies, series, anime, and official trailers",
   description:
-    "Watch free movies and TV shows online in HD on Movy. Stream the latest films, series and anime for free on Movy, no signup required.",
+    "Browse movies, series, and anime on Mal-VHS. Read details, save a watchlist, and watch official YouTube trailers.",
 };
 
 export default function RootLayout({

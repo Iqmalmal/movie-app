@@ -312,5 +312,4 @@ export async function mergeGuestData(
   for (const [mediaId, vote] of Object.entries(guest.votes)) {
     await setVoteItem(userId, mediaId, vote);
   }
-  await setShowAdsPref(userId, guest.showAds);
 }
