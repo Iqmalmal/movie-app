@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronLeft, Home } from "lucide-react";
 import { MediaItem, getMediaHref } from "@/lib/media";
 import { useAppState } from "@/context/AppStateContext";
+import { WatchClientArt } from "@/components/WatchClientArt";
+import { WatchEpisodeList } from "@/components/WatchEpisodeList";
 
 export function WatchClient({
   item,
@@ -20,6 +22,7 @@ export function WatchClient({
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const detailHref = getMediaHref(item);
   const { addToHistory, authReady } = useAppState();
+  const [player, setPlayer] = useState<"embed" | "art">("embed");
 
   useEffect(() => {
     if (!authReady) return;
@@ -104,23 +107,39 @@ export function WatchClient({
         <div className="px-4 md:px-8">
           <p className="text-[13px] font-medium uppercase tracking-[0.08em] text-[#c9fb00]">{subtitle}</p>
           <h1 className="mt-2 text-[28px] font-bold tracking-[-0.03em] text-white md:text-[40px]">{item.title}</h1>
-          <p className="mt-2 max-w-[640px] text-[14px] leading-relaxed text-[#8c8c8c]">
-            {item.year || "—"}
-            {item.rating ? ` · ${item.rating.toFixed(1)}` : ""}
-          </p>
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
+            <p className="max-w-[640px] text-[14px] leading-relaxed text-[#8c8c8c]">
+              {item.year || "—"}
+              {item.rating ? ` · ${item.rating.toFixed(1)}` : ""}
+            </p>
+            <button
+              type="button"
+              onClick={() => setPlayer((current) => (current === "embed" ? "art" : "embed"))}
+              className="rounded-full border border-white/15 bg-[#181818] px-3 py-1.5 text-[12px] font-medium text-white hover:border-white/30"
+            >
+              {player === "embed" ? "Switch to ArtPlayer" : "Switch to embed player"}
+            </button>
+          </div>
         </div>
 
-        <div className="mt-6 w-full overflow-hidden bg-black">
-          <iframe
-            ref={iframeRef}
-            title={`${item.title} player`}
-            src={embedSrc}
-            width="100%"
-            frameBorder="0"
-            allow="autoplay *; fullscreen *"
-            allowFullScreen
-            className="block h-[75vh] w-full bg-black"
-          />
+        <div className="mt-6 flex w-full flex-col overflow-hidden bg-black md:h-[75vh] md:flex-row">
+          <div className="h-[75vh] min-w-0 flex-1 bg-black md:h-full">
+            {player === "art" ? (
+              <WatchClientArt />
+            ) : (
+              <iframe
+                ref={iframeRef}
+                title={`${item.title} player`}
+                src={embedSrc}
+                width="100%"
+                frameBorder="0"
+                allow="autoplay *; fullscreen *"
+                allowFullScreen
+                className="block h-full w-full bg-black"
+              />
+            )}
+          </div>
+          {isShow ? <WatchEpisodeList item={item} season={season} episode={episode} /> : null}
         </div>
       </main>
     </div>
