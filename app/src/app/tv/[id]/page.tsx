@@ -1,13 +1,12 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { CATALOG, getMediaById } from "@/data/catalog";
 import { DetailClient } from "@/components/DetailClient";
+import { SetupNotice } from "@/components/SetupNotice";
+import { Header } from "@/components/Header";
+import { Footer } from "@/components/Footer";
+import { getTitleDetails, hasTmdbToken } from "@/lib/tmdb";
 
-export function generateStaticParams() {
-  return CATALOG.filter((item) => item.kind === "tv").map((item) => ({
-    id: item.id,
-  }));
-}
+export const dynamic = "force-dynamic";
 
 export async function generateMetadata({
   params,
@@ -15,10 +14,11 @@ export async function generateMetadata({
   params: Promise<{ id: string }>;
 }): Promise<Metadata> {
   const { id } = await params;
-  const item = getMediaById(id);
+  if (!hasTmdbToken()) return { title: "Show | Mal-VHS" };
+  const item = await getTitleDetails("tv", id);
   return {
-    title: item ? `${item.title} | Movy` : "Show | Movy",
-    description: item?.description ?? "Watch details on Movy.",
+    title: item ? `${item.title} | Mal-VHS` : "Show | Mal-VHS",
+    description: item?.description ?? "Series details on Mal-VHS.",
   };
 }
 
@@ -28,7 +28,16 @@ export default async function TvDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const item = getMediaById(id);
+  if (!hasTmdbToken()) {
+    return (
+      <div className="min-h-screen bg-[#0f0f0f]">
+        <Header />
+        <SetupNotice message="Series details need a TMDB token." />
+        <Footer />
+      </div>
+    );
+  }
+  const item = await getTitleDetails("tv", id);
   if (!item) notFound();
   return <DetailClient item={item} />;
 }

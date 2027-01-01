@@ -55,37 +55,40 @@ function isConflict(error: unknown) {
   return error instanceof AppwriteException && error.code === 409;
 }
 
-export async function getCurrentUser() {
-  try {
-    return await account.get();
-  } catch {
-    return null;
+export async function openAppwriteSessionFromClerk() {
+  const response = await fetch("/api/appwrite/session/", { method: "POST" });
+  const data = (await response.json()) as {
+    tokenId?: string;
+    secret?: string;
+    userId?: string;
+    email?: string;
+    name?: string;
+    error?: string;
+  };
+  if (!response.ok || !data.tokenId || !data.secret || !data.userId) {
+    throw new Error(data.error || "Could not connect your account to the database");
   }
-}
 
-export async function registerAccount(email: string, password: string, name: string) {
-  await account.create({
-    userId: ID.unique(),
-    email,
-    password,
-    name,
-  });
-  await account.createEmailPasswordSession({ email, password });
-  return account.get();
-}
-
-export async function loginAccount(email: string, password: string) {
   try {
     await account.deleteSession({ sessionId: "current" });
   } catch {
-    // No existing session.
+    // No existing Appwrite session.
   }
-  await account.createEmailPasswordSession({ email, password });
-  return account.get();
+
+  await account.createSession({ tokenId: data.tokenId, secret: data.secret });
+  return {
+    $id: data.userId,
+    email: data.email || "",
+    name: data.name || "",
+  };
 }
 
 export async function logoutAccount() {
-  await account.deleteSession({ sessionId: "current" });
+  try {
+    await account.deleteSession({ sessionId: "current" });
+  } catch {
+    // Session may already be gone.
+  }
 }
 
 export async function ensureProfile(user: { $id: string; email: string; name?: string }) {
@@ -244,6 +247,57 @@ export async function recordWatchHistory(
   });
 }
 
+async function syncLastWatched(userId: string) {
+  const historyRows = await listUserRows<HistoryRow>(TABLES.history, userId, "watchedAt");
+  const latest = historyRows[0];
+  await tablesDB.updateRow({
+    databaseId: APPWRITE_DATABASE_ID,
+    tableId: TABLES.profiles,
+    rowId: userId,
+    data: {
+      lastWatchedId: latest?.mediaId || "",
+      lastWatchedTitle: latest?.title || "",
+      lastWatchedAt: latest?.watchedAt || "",
+    },
+  });
+  return latest || null;
+}
+
+export async function removeWatchHistory(userId: string, mediaId: string) {
+  const existing = await tablesDB.listRows<HistoryRow>({
+    databaseId: APPWRITE_DATABASE_ID,
+    tableId: TABLES.history,
+    queries: [Query.equal("userId", userId), Query.equal("mediaId", mediaId), Query.limit(100)],
+  });
+  await Promise.all(
+    existing.rows.map((row) =>
+      tablesDB.deleteRow({
+        databaseId: APPWRITE_DATABASE_ID,
+        tableId: TABLES.history,
+        rowId: row.$id,
+      })
+    )
+  );
+  return syncLastWatched(userId);
+}
+
+export async function clearWatchHistory(userId: string, mediaIds?: string[]) {
+  const historyRows = await listUserRows<HistoryRow>(TABLES.history, userId, "watchedAt");
+  const targets = mediaIds?.length
+    ? historyRows.filter((row) => mediaIds.includes(row.mediaId))
+    : historyRows;
+  await Promise.all(
+    targets.map((row) =>
+      tablesDB.deleteRow({
+        databaseId: APPWRITE_DATABASE_ID,
+        tableId: TABLES.history,
+        rowId: row.$id,
+      })
+    )
+  );
+  return syncLastWatched(userId);
+}
+
 export async function setVoteItem(userId: string, mediaId: string, vote: VoteValue | null) {
   const existing = await tablesDB.listRows<VoteRow>({
     databaseId: APPWRITE_DATABASE_ID,
@@ -312,5 +366,4 @@ export async function mergeGuestData(
   for (const [mediaId, vote] of Object.entries(guest.votes)) {
     await setVoteItem(userId, mediaId, vote);
   }
-  await setShowAdsPref(userId, guest.showAds);
 }

@@ -1,22 +1,20 @@
 "use client";
 
-import React, { useState, useMemo, useRef, useEffect } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronDown, Check } from "lucide-react";
+import { ChevronDown, ChevronRight, Check } from "lucide-react";
 import {
-  MediaKind,
-  CATALOG,
-  MOVIE_GENRES,
-  TV_GENRES,
   ANIME_GENRES,
-  MOVIE_COLLECTIONS,
-  TV_COLLECTIONS,
-  ANIME_COLLECTIONS,
-  YEARS,
   COUNTRIES,
+  MediaItem,
+  MediaKind,
+  MOVIE_GENRES,
   SORTS,
-} from "@/data/catalog";
-import { CinematicArt } from "./ArtworkCard";
+  TV_COUNTRIES,
+  TV_GENRES,
+  YEARS,
+} from "@/lib/media";
 import { ScrollRow } from "./ScrollRow";
 import { MediaCard } from "./MediaCard";
 
@@ -26,26 +24,79 @@ interface BrowseClientProps {
 
 type OpenMenu = "type" | "year" | "country" | "sort" | null;
 
+function RowHeading({ title, href }: { title: string; href?: string }) {
+  return (
+    <div
+      className="mb-3.5 flex items-center justify-between gap-3"
+      style={{ paddingLeft: "var(--gutter)", paddingRight: "var(--gutter)" }}
+    >
+      {href ? (
+        <Link prefetch={false} href={href} className="min-w-0 hover:underline">
+          <h2 className="text-[18px] font-semibold leading-tight tracking-[-0.015em] text-[#f2f2f2] md:text-[22px]">
+            {title}
+          </h2>
+        </Link>
+      ) : (
+        <h2 className="text-[18px] font-semibold leading-tight tracking-[-0.015em] text-[#f2f2f2] md:text-[22px]">
+          {title}
+        </h2>
+      )}
+      {href ? (
+        <Link
+          prefetch={false}
+          href={href}
+          className="inline-flex shrink-0 items-center gap-0.5 text-[13px] font-medium text-[#c9fb00] hover:underline"
+        >
+          See all
+          <ChevronRight className="h-4 w-4" />
+        </Link>
+      ) : null}
+    </div>
+  );
+}
+
+function seeAllHref(kind: MediaKind, title: string) {
+  if (kind !== "movie" && kind !== "tv") return undefined;
+  const dramaSlug = title.includes("K-Drama")
+    ? "kdrama"
+    : title.includes("C-Drama")
+      ? "cdrama"
+      : title.includes("J-Drama")
+        ? "jdrama"
+        : null;
+  if (dramaSlug && title.startsWith("Latest")) return `/browse/tv/${dramaSlug}/latest/`;
+  if (dramaSlug && title.startsWith("Popular")) return `/browse/tv/${dramaSlug}/popular/`;
+  if (title.startsWith("Latest")) return `/browse/${kind}/latest/`;
+  if (title.startsWith("Popular")) return `/browse/${kind}/popular/`;
+  return undefined;
+}
+
 export function BrowseClient({ kind }: BrowseClientProps) {
   const router = useRouter();
   const [selectedGenre, setSelectedGenre] = useState("All");
-  const [selectedCollection, setSelectedCollection] = useState<string | null>(null);
   const [year, setYear] = useState("any year");
   const [country, setCountry] = useState("anywhere");
   const [sort, setSort] = useState("popular");
   const [openMenu, setOpenMenu] = useState<OpenMenu>(null);
+  const [items, setItems] = useState<MediaItem[]>([]);
+  const [tvRows, setTvRows] = useState<Record<string, MediaItem[]> | null>(null);
+  const [filteredLatest, setFilteredLatest] = useState<MediaItem[]>([]);
+  const [filteredPopular, setFilteredPopular] = useState<MediaItem[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
   const headerRef = useRef<HTMLDivElement>(null);
+
+  const genres = kind === "movie" ? MOVIE_GENRES : kind === "tv" ? TV_GENRES : ANIME_GENRES;
+  const countries = kind === "tv" ? TV_COUNTRIES : COUNTRIES;
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const g = params.get("genre");
     if (g) {
-      const list =
-        kind === "movie" ? MOVIE_GENRES : kind === "tv" ? TV_GENRES : ANIME_GENRES;
-      const match = list.find((item) => item.toLowerCase() === g.toLowerCase());
+      const match = genres.find((item) => item.toLowerCase() === g.toLowerCase());
       if (match) setSelectedGenre(match);
     }
-  }, [kind]);
+  }, [genres]);
 
   useEffect(() => {
     const onDown = (e: MouseEvent) => {
@@ -57,95 +108,114 @@ export function BrowseClient({ kind }: BrowseClientProps) {
     return () => document.removeEventListener("mousedown", onDown);
   }, []);
 
-  const genres =
-    kind === "movie" ? MOVIE_GENRES : kind === "tv" ? TV_GENRES : ANIME_GENRES;
-  const collections =
-    kind === "movie"
-      ? MOVIE_COLLECTIONS
-      : kind === "tv"
-      ? TV_COLLECTIONS
-      : ANIME_COLLECTIONS;
+  const showTvRows =
+    kind === "tv" && selectedGenre === "All" && year === "any year" && country === "anywhere" && sort === "popular";
+  const showMovieDefault =
+    kind === "movie" && selectedGenre === "All" && year === "any year" && country === "anywhere" && sort === "popular";
 
-  const baseItems = useMemo(
-    () => CATALOG.filter((item) => item.kind === kind && !item.compactOnly),
-    [kind]
-  );
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoading(true);
+    setError(null);
 
-  // Strictly unique catalog items (zero side-by-side duplicates in browse grids!)
-  const expandedPool = baseItems;
-
-  const compactItems = useMemo(
-    () => (kind === "anime" ? CATALOG.filter((item) => item.kind === "anime" && item.compactOnly) : []),
-    [kind]
-  );
-
-  const filtered = useMemo(() => {
-    let list = [...expandedPool];
-    if (selectedGenre !== "All") {
-      list = list.filter((m) =>
-        m.genres.some((g) => g.toLowerCase() === selectedGenre.toLowerCase())
-      );
-    }
-    if (selectedCollection) {
-      list = list.filter((m) => m.collections?.includes(selectedCollection));
-    }
-    if (year !== "any year") {
-      if (year === "2020s") list = list.filter((m) => m.year >= 2020);
-      else if (year === "2010s") list = list.filter((m) => m.year >= 2010 && m.year <= 2019);
-      else if (year === "2000s") list = list.filter((m) => m.year >= 2000 && m.year <= 2009);
-      else if (year === "1990s & older") list = list.filter((m) => m.year < 2000);
-      else list = list.filter((m) => m.year === Number(year));
-    }
-    if (country !== "anywhere") {
-      list = list.filter((m) => m.country === country);
+    if (showTvRows) {
+      fetch("/api/tv/rows/", { signal: controller.signal })
+        .then(async (response) => {
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.error || "Could not load series");
+          setTvRows(data.rows || null);
+          setItems([]);
+        })
+        .catch((err: unknown) => {
+          if ((err as { name?: string }).name === "AbortError") return;
+          setError(err instanceof Error ? err.message : "Could not load series");
+          setTvRows(null);
+        })
+        .finally(() => setLoading(false));
+      return () => controller.abort();
     }
 
-    if (sort === "rating") list.sort((a, b) => b.rating - a.rating);
-    else if (sort === "newest") list.sort((a, b) => b.year - a.year);
-    else if (sort === "liked") list.sort((a, b) => b.likes - a.likes);
-    else list.sort((a, b) => b.popularScore - a.popularScore);
+    const baseParams = {
+      kind,
+      genre: selectedGenre,
+      year,
+      country,
+    };
 
-    return list;
-  }, [expandedPool, selectedGenre, selectedCollection, year, country, sort]);
+    const loadBrowse = (nextSort: string) => {
+      const params = new URLSearchParams({ ...baseParams, sort: nextSort });
+      return fetch(`/api/browse/?${params.toString()}`, { signal: controller.signal }).then(async (response) => {
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Could not load titles");
+        return (data.results || []) as MediaItem[];
+      });
+    };
 
-  const trendingItems = useMemo(() => {
-    const picked = baseItems.filter((m) => m.isTrendingLocal || m.isUpcoming);
-    const rest = baseItems.filter((m) => !picked.includes(m));
-    const limit = kind === "tv" ? 15 : 24;
-    return [...picked, ...rest].slice(0, limit);
-  }, [baseItems, kind]);
+    const request = showMovieDefault
+      ? Promise.all([loadBrowse("newest"), loadBrowse("popular")]).then(([latestResults, popularResults]) => {
+          setFilteredLatest(latestResults);
+          setFilteredPopular(popularResults);
+          setItems([]);
+          setTvRows(null);
+        })
+      : kind === "tv" || kind === "movie"
+        ? Promise.all([loadBrowse("newest"), loadBrowse("popular"), loadBrowse(sort)]).then(
+            ([latestResults, popularResults, gridResults]) => {
+              setFilteredLatest(latestResults);
+              setFilteredPopular(popularResults);
+              setItems(gridResults);
+              setTvRows(null);
+            }
+          )
+        : loadBrowse(sort).then((results) => {
+            setItems(results);
+            setTvRows(null);
+            setFilteredLatest([]);
+            setFilteredPopular([]);
+          });
 
+    request
+      .catch((err: unknown) => {
+        if ((err as { name?: string }).name === "AbortError") return;
+        setError(err instanceof Error ? err.message : "Could not load titles");
+        setItems([]);
+        setFilteredLatest([]);
+        setFilteredPopular([]);
+      })
+      .finally(() => setLoading(false));
+    return () => controller.abort();
+  }, [kind, selectedGenre, year, country, sort, showTvRows, showMovieDefault]);
+
+  const trendingItems = useMemo(() => items.slice(0, kind === "tv" ? 15 : 24), [items, kind]);
   const typeLabel = kind === "movie" ? "movies" : kind === "tv" ? "series" : "anime";
+  const typeNoun = kind === "movie" ? "movies" : kind === "tv" ? "series" : "anime";
   const railHeading =
-    kind === "movie"
-      ? "Trending in Germany"
-      : kind === "tv"
-      ? "Current & upcoming TV shows"
-      : "Current & upcoming anime";
-  const defaultCountLabel =
-    kind === "movie" ? "20,000" : kind === "tv" ? "20,000" : "11,100";
+    selectedGenre !== "All"
+      ? `${selectedGenre} ${typeNoun}`
+      : sort === "newest"
+        ? `Latest ${typeNoun}`
+        : sort === "rating"
+          ? `Top rated ${typeNoun}`
+          : `Popular ${typeNoun}`;
+  const filteredLatestHeading =
+    selectedGenre !== "All" ? `Latest ${selectedGenre} ${typeNoun}` : `Latest ${typeNoun}`;
+  const filteredPopularHeading =
+    selectedGenre !== "All" ? `Popular ${selectedGenre} ${typeNoun}` : `Popular ${typeNoun}`;
   const isFiltered =
-    selectedGenre !== "All" ||
-    selectedCollection !== null ||
-    year !== "any year" ||
-    country !== "anywhere";
-
+    selectedGenre !== "All" || year !== "any year" || country !== "anywhere";
   const activeSortLabel = SORTS.find((s) => s.value === sort)?.label ?? "most popular first";
 
   return (
     <main className="min-h-screen bg-[#0f0f0f] pb-[56px] text-[14px] md:pb-[64px] md:text-[15px]">
       <div className="h-[88px] md:h-[124px]" aria-hidden="true" />
-      {/* Natural-language Filter Header matching exact font sizes: 56px / 44px / 30px */}
       <header
         ref={headerRef}
         className="pb-[12px] md:pb-[27px]"
         style={{ marginLeft: "var(--gutter)", marginRight: "var(--gutter)" }}
       >
         <h1 className="sentence max-w-[1120px] text-[30px] font-bold leading-[1.18] tracking-[-0.03em] text-[#8c8c8c] md:text-[44px] lg:text-[56px] lg:leading-[1.12] lg:tracking-[-0.035em]">
-          <span className="slot" role="button" tabIndex={0}>All kinds of</span>{" "}
-
-          {/* Type Dropdown */}
-          <span className="slot relative" role="button">
+          <span className="slot">All kinds of</span>{" "}
+          <span className="slot relative">
             <button
               type="button"
               aria-expanded={openMenu === "type"}
@@ -172,199 +242,238 @@ export function BrowseClient({ kind }: BrowseClientProps) {
                     className="flex w-full items-center justify-between px-4 py-2 text-left text-white hover:bg-[#ffffff10] cursor-pointer"
                   >
                     <span className="capitalize">{opt.label}</span>
-                    {opt.value === kind && <Check className="h-4 w-4 text-[#e50914]" />}
+                    {opt.value === kind && <Check className="h-4 w-4 text-[#c9fb00]" />}
                   </button>
                 ))}
               </div>
             )}
           </span>
           <br className="md:hidden" />
-
           {", "}
-          <span className="slot relative" role="button">
+          <span className="slot relative">
             from{" "}
-
-          {/* Year Dropdown */}
-          <span className="relative inline">
-            <button
-              type="button"
-              aria-expanded={openMenu === "year"}
-              onClick={() => setOpenMenu(openMenu === "year" ? null : "year")}
-              className="filter-trigger"
-            >
-              <span>{year}</span>
-              <ChevronDown className="h-6 w-6 opacity-75" />
-            </button>
-            {openMenu === "year" && (
-              <div className="animate-slide-down absolute left-0 top-full z-40 mt-2 w-48 overflow-hidden rounded-[12px] border border-white/15 bg-[#1b1b1b] py-1.5 text-[15px] font-medium tracking-normal shadow-2xl">
-                {YEARS.map((y) => (
-                  <button
-                    key={y}
-                    type="button"
-                    onClick={() => {
-                      setYear(y);
-                      setOpenMenu(null);
-                    }}
-                    className="flex w-full items-center justify-between px-4 py-2 text-left text-white hover:bg-[#ffffff10] cursor-pointer"
-                  >
-                    <span>{y}</span>
-                    {y === year && <Check className="h-4 w-4 text-[#e50914]" />}
-                  </button>
-                ))}
-              </div>
-            )}
+            <span className="relative inline">
+              <button
+                type="button"
+                aria-expanded={openMenu === "year"}
+                onClick={() => setOpenMenu(openMenu === "year" ? null : "year")}
+                className="filter-trigger"
+              >
+                <span>{year}</span>
+                <ChevronDown className="h-6 w-6 opacity-75" />
+              </button>
+              {openMenu === "year" && (
+                <div className="animate-slide-down absolute left-0 top-full z-40 mt-2 w-48 overflow-hidden rounded-[12px] border border-white/15 bg-[#1b1b1b] py-1.5 text-[15px] font-medium tracking-normal shadow-2xl">
+                  {YEARS.map((y) => (
+                    <button
+                      key={y}
+                      type="button"
+                      onClick={() => {
+                        setYear(y);
+                        setOpenMenu(null);
+                      }}
+                      className="flex w-full items-center justify-between px-4 py-2 text-left text-white hover:bg-[#ffffff10] cursor-pointer"
+                    >
+                      <span>{y}</span>
+                      {y === year && <Check className="h-4 w-4 text-[#c9fb00]" />}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </span>
           </span>
-          </span>
-
           {kind !== "anime" && (
             <>
-            {", "}
-            <span className="slot relative" role="button">
-              made{" "}
-              <span className="relative inline">
-                <button
-                  type="button"
-                  aria-expanded={openMenu === "country"}
-                  onClick={() => setOpenMenu(openMenu === "country" ? null : "country")}
-                  className="filter-trigger"
-                >
-                  <span>{country}</span>
-                  <ChevronDown className="h-6 w-6 opacity-75" />
-                </button>
-                {openMenu === "country" && (
-                  <div className="animate-slide-down absolute left-0 top-full z-40 mt-2 w-48 overflow-hidden rounded-[12px] border border-white/15 bg-[#1b1b1b] py-1.5 text-[15px] font-medium tracking-normal shadow-2xl">
-                    {COUNTRIES.map((c) => (
-                      <button
-                        key={c}
-                        type="button"
-                        onClick={() => {
-                          setCountry(c);
-                          setOpenMenu(null);
-                        }}
-                        className="flex w-full items-center justify-between px-4 py-2 text-left text-white hover:bg-[#ffffff10] cursor-pointer"
-                      >
-                        <span>{c}</span>
-                        {c === country && <Check className="h-4 w-4 text-[#e50914]" />}
-                      </button>
-                    ))}
-                  </div>
-                )}
+              {", "}
+              <span className="slot relative">
+                made{" "}
+                <span className="relative inline">
+                  <button
+                    type="button"
+                    aria-expanded={openMenu === "country"}
+                    onClick={() => setOpenMenu(openMenu === "country" ? null : "country")}
+                    className="filter-trigger"
+                  >
+                    <span>{country}</span>
+                    <ChevronDown className="h-6 w-6 opacity-75" />
+                  </button>
+                  {openMenu === "country" && (
+                    <div className="animate-slide-down absolute left-0 top-full z-40 mt-2 w-48 overflow-hidden rounded-[12px] border border-white/15 bg-[#1b1b1b] py-1.5 text-[15px] font-medium tracking-normal shadow-2xl">
+                      {countries.map((c) => (
+                        <button
+                          key={c}
+                          type="button"
+                          onClick={() => {
+                            setCountry(c);
+                            setOpenMenu(null);
+                          }}
+                          className="flex w-full items-center justify-between px-4 py-2 text-left text-white hover:bg-[#ffffff10] cursor-pointer"
+                        >
+                          <span>{c}</span>
+                          {c === country && <Check className="h-4 w-4 text-[#c9fb00]" />}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </span>
               </span>
-            </span>
             </>
           )}
-
-          {kind === "anime" ? null : ", "}
-          <span className="slot relative" role="button">
-          {kind === "anime" ? ", " : null}
-
-          {/* Sort Dropdown */}
-          <span className="relative inline">
-            <button
-              type="button"
-              aria-expanded={openMenu === "sort"}
-              onClick={() => setOpenMenu(openMenu === "sort" ? null : "sort")}
-              className={kind === "anime" ? "filter-trigger filter-trigger-wrap" : "filter-trigger"}
-            >
-              <span>{activeSortLabel}</span>
-              <ChevronDown className="h-6 w-6 opacity-75" />
-            </button>
-            {openMenu === "sort" && (
-              <div className="animate-slide-down absolute left-0 top-full z-40 mt-2 w-56 overflow-hidden rounded-[12px] border border-white/15 bg-[#1b1b1b] py-1.5 text-[15px] font-medium tracking-normal shadow-2xl">
-                {SORTS.map((s) => (
-                  <button
-                    key={s.value}
-                    type="button"
-                    onClick={() => {
-                      setSort(s.value);
-                      setOpenMenu(null);
-                    }}
-                    className="flex w-full items-center justify-between px-4 py-2 text-left text-white hover:bg-[#ffffff10] cursor-pointer"
-                  >
-                    <span>{s.label}</span>
-                    {s.value === sort && <Check className="h-4 w-4 text-[#e50914]" />}
-                  </button>
-                ))}
-              </div>
-            )}
-          </span>
+          {", "}
+          <span className="slot relative">
+            <span className="relative inline">
+              <button
+                type="button"
+                aria-expanded={openMenu === "sort"}
+                onClick={() => setOpenMenu(openMenu === "sort" ? null : "sort")}
+                className="filter-trigger"
+              >
+                <span>{activeSortLabel}</span>
+                <ChevronDown className="h-6 w-6 opacity-75" />
+              </button>
+              {openMenu === "sort" && (
+                <div className="animate-slide-down absolute left-0 top-full z-40 mt-2 w-56 overflow-hidden rounded-[12px] border border-white/15 bg-[#1b1b1b] py-1.5 text-[15px] font-medium tracking-normal shadow-2xl">
+                  {SORTS.map((s) => (
+                    <button
+                      key={s.value}
+                      type="button"
+                      onClick={() => {
+                        setSort(s.value);
+                        setOpenMenu(null);
+                      }}
+                      className="flex w-full items-center justify-between px-4 py-2 text-left text-white hover:bg-[#ffffff10] cursor-pointer"
+                    >
+                      <span>{s.label}</span>
+                      {s.value === sort && <Check className="h-4 w-4 text-[#c9fb00]" />}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </span>
           </span>
         </h1>
-
         <p className="mt-4 text-[14px] leading-snug text-[#8c8c8c] md:mt-5 md:text-[15px]">
-          Each underlined part opens a menu to change the search.
+          Filter by type, year, country, and sort order. Movies and series come from TMDB. Anime comes from AniList.
         </p>
       </header>
 
-        {/* Genre Chips Row */}
-        <div className="flex items-center gap-[6px] overflow-x-auto no-scrollbar pb-1" style={{ paddingLeft: "var(--gutter)", paddingRight: "var(--gutter)" }}>
-          {genres.map((genre) => {
-            const active = selectedGenre === genre;
-            return (
-              <button
-                key={genre}
-                type="button"
-                onClick={() => {
-                  setSelectedGenre(genre);
-                  setSelectedCollection(null);
-                }}
-                className={`h-9 shrink-0 rounded-full px-3.5 text-[13px] font-medium transition-colors cursor-pointer ${
-                  active
-                    ? "bg-white text-[#0f0f0f] font-semibold"
-                    : `${genre.length % 2 === 0 ? "bg-[#ffffff14]" : "bg-[#ffffff0b]"} text-[#f2f2f2] border border-[#ffffff0b] hover:bg-[#ffffff10]`
-                }`}
-              >
-                {genre}
-              </button>
-            );
-          })}
+      <div className="flex items-center gap-[6px] overflow-x-auto no-scrollbar pb-1" style={{ paddingLeft: "var(--gutter)", paddingRight: "var(--gutter)" }}>
+        {genres.map((genre) => {
+          const active = selectedGenre === genre;
+          return (
+            <button
+              key={genre}
+              type="button"
+              onClick={() => setSelectedGenre(genre)}
+              className={`h-9 shrink-0 rounded-full px-3.5 text-[13px] font-medium transition-colors cursor-pointer ${
+                active
+                  ? "bg-white text-[#0f0f0f] font-semibold"
+                  : "bg-[#ffffff0b] text-[#f2f2f2] border border-[#ffffff0b] hover:bg-[#ffffff10]"
+              }`}
+            >
+              {genre}
+            </button>
+          );
+        })}
+      </div>
+
+      {showTvRows ? (
+        <div className="mt-8 space-y-10 md:mt-[55px]">
+          {loading ? (
+            <p className="gutter-x text-[#8c8c8c]">Loading series…</p>
+          ) : error ? (
+            <div className="gutter-x rounded-[12px] border border-white/[0.08] bg-[#ffffff0b] py-16 text-center text-[14px] text-[#8c8c8c]">
+              {error}
+            </div>
+          ) : (
+            ([
+              ["Latest series", tvRows?.latestSeries],
+              ["Popular series", tvRows?.popularSeries],
+              ["Latest K-Drama", tvRows?.latestKDrama],
+              ["Popular K-Drama", tvRows?.popularKDrama],
+              ["Latest C-Drama", tvRows?.latestCDrama],
+              ["Popular C-Drama", tvRows?.popularCDrama],
+              ["Latest J-Drama", tvRows?.latestJDrama],
+              ["Popular J-Drama", tvRows?.popularJDrama],
+            ] as [string, MediaItem[] | undefined][]).map(([title, rowItems]) => (
+              <section key={String(title)}>
+                <RowHeading title={String(title)} href={seeAllHref("tv", String(title))} />
+                <ScrollRow trackClassName="gap-2.5">
+                  {(rowItems || []).map((item) => (
+                    <MediaCard
+                      key={`${title}-${item.mediaKey}`}
+                      item={item}
+                      layout="rail"
+                      metaMode="episode"
+                      titleScale="browse"
+                      className="w-[240px] md:w-[154px]"
+                    />
+                  ))}
+                </ScrollRow>
+              </section>
+            ))
+          )}
         </div>
-
-      {/* Collections Rail matching exact 256x160 tinted mood cards */}
-      <section className="mt-6 md:mt-[44px]">
-        <h2
-          className="mb-3.5 text-[18px] font-semibold leading-tight tracking-[-0.015em] text-[#f2f2f2] md:text-[22px]"
-          style={{ paddingLeft: "var(--gutter)", paddingRight: "var(--gutter)" }}
-        >
-          Collections
-        </h2>
-        <ScrollRow trackClassName="gap-2">
-          {collections.map((col) => {
-            const active = selectedCollection === col.id;
-            return (
-              <button
-                key={col.id}
-                type="button"
-                onClick={() =>
-                  setSelectedCollection((prev) => (prev === col.id ? null : col.id))
-                }
-                className={`group relative h-[132px] w-[212px] shrink-0 overflow-hidden rounded-[10px] text-left transition-all md:h-[160px] md:w-[256px] cursor-pointer ${
-                  active ? "ring-2 ring-white" : "border border-white/[0.06]"
-                }`}
-                style={{ backgroundColor: col.bg }}
-              >
-                <CinematicArt
-                  palette={[col.bg, col.bg, col.accent]}
-                  motif={col.motif}
-                  variant="collection"
-                  className="h-full w-full opacity-65 transition-transform duration-300 group-hover:scale-105"
-                />
+      ) : showMovieDefault ? (
+        <div className="mt-8 space-y-10 md:mt-[55px]">
+          {loading ? (
+            <p className="gutter-x text-[#8c8c8c]">Loading movies…</p>
+          ) : error ? (
+            <div className="gutter-x rounded-[12px] border border-white/[0.08] bg-[#ffffff0b] py-16 text-center text-[14px] text-[#8c8c8c]">
+              {error}
+            </div>
+          ) : (
+            ([
+              ["Latest movies", filteredLatest, "/browse/movie/latest/"],
+              ["Popular movies", filteredPopular, "/browse/movie/popular/"],
+            ] as [string, MediaItem[], string][]).map(([title, rowItems, href]) => (
+              <section key={title}>
+                <RowHeading title={title} href={href} />
                 <div
-                  className="absolute inset-0"
-                  style={{
-                    background: `linear-gradient(180deg, rgba(0,0,0,0.05) 0%, ${col.bg}cc 70%, ${col.bg}f2 100%)`,
-                  }}
-                />
-                <span className="absolute bottom-3 left-3.5 right-3.5 text-[15px] font-semibold text-white drop-shadow md:text-[17px]">
-                  {col.title}
-                </span>
-              </button>
-            );
-          })}
-        </ScrollRow>
-      </section>
-
-      {/* Trending / Current & upcoming portrait rail (154x232 exact card size on desktop!) */}
+                  className="grid grid-cols-3 gap-x-[8px] gap-y-[22px] md:grid-cols-4 lg:grid-cols-6 [&>*]:min-w-0"
+                  style={{ paddingLeft: "var(--gutter)", paddingRight: "var(--gutter)" }}
+                >
+                  {rowItems.slice(0, 18).map((item) => (
+                    <MediaCard
+                      key={`${title}-${item.mediaKey}`}
+                      item={item}
+                      layout="portrait"
+                      metaMode="rating"
+                      titleScale="browse"
+                      className="w-full min-w-0"
+                    />
+                  ))}
+                </div>
+              </section>
+            ))
+          )}
+        </div>
+      ) : (
+        <>
+      {kind === "tv" || kind === "movie" ? (
+        <div className="mt-8 space-y-10 md:mt-[55px]">
+          {([
+            [filteredLatestHeading, filteredLatest],
+            [filteredPopularHeading, filteredPopular],
+          ] as [string, MediaItem[]][]).map(([title, rowItems]) => (
+            <section key={String(title)}>
+              <RowHeading title={String(title)} href={seeAllHref(kind, String(title))} />
+              <ScrollRow trackClassName="gap-2.5">
+                {rowItems.slice(0, 18).map((item) => (
+                  <MediaCard
+                    key={`${title}-${item.mediaKey}`}
+                    item={item}
+                    layout="rail"
+                    metaMode={kind === "movie" ? "rating" : "episode"}
+                    titleScale="browse"
+                    className="w-[240px] md:w-[154px]"
+                  />
+                ))}
+              </ScrollRow>
+            </section>
+          ))}
+        </div>
+      ) : (
       <section className="mt-8 md:mt-[55px]">
         <h2
           className="mb-3.5 text-[18px] font-semibold leading-tight tracking-[-0.015em] text-[#f2f2f2] md:text-[22px]"
@@ -375,31 +484,24 @@ export function BrowseClient({ kind }: BrowseClientProps) {
         <ScrollRow trackClassName="gap-2.5">
           {trendingItems.map((item) => (
             <MediaCard
-              key={item.id}
+              key={item.mediaKey}
               item={item}
               layout="rail"
-              metaMode={kind === "movie" ? "rating" : "episode"}
+              metaMode={kind === "anime" ? "anime-type" : "episode"}
               titleScale="browse"
               className="w-[240px] md:w-[154px]"
             />
           ))}
         </ScrollRow>
       </section>
+      )}
 
-      {/* Main Catalog Grid */}
-      <section className={kind === "anime" ? "gutter-x mt-8 md:mt-[43px]" : "gutter-x mt-8 md:mt-[63px]"}>
+      <section className="gutter-x mt-8 md:mt-[63px]">
         <div className="mb-4 mt-[11px] flex items-center justify-between md:mb-5">
           <p className="text-[14px] text-[#8c8c8c] md:text-[15px]">
-            {isFiltered ? (
+            {loading ? "Loading titles…" : (
               <>
-                Showing <strong className="font-semibold text-white">{filtered.length}</strong>{" "}
-                matching titles
-              </>
-            ) : (
-              <>
-                More than{" "}
-                <strong className="font-semibold text-white">{defaultCountLabel}</strong>{" "}
-                titles
+                Showing <strong className="font-semibold text-white">{items.length}</strong> titles
               </>
             )}
           </p>
@@ -408,61 +510,32 @@ export function BrowseClient({ kind }: BrowseClientProps) {
               type="button"
               onClick={() => {
                 setSelectedGenre("All");
-                setSelectedCollection(null);
                 setYear("any year");
                 setCountry("anywhere");
               }}
-              className="text-[13px] font-medium text-[#e50914] hover:underline cursor-pointer"
+              className="text-[13px] font-medium text-[#c9fb00] hover:underline cursor-pointer"
             >
               Reset filters
             </button>
           )}
         </div>
 
-        {filtered.length === 0 ? (
+        {error ? (
+          <div className="rounded-[12px] border border-white/[0.08] bg-[#ffffff0b] py-16 text-center text-[14px] text-[#8c8c8c]">
+            {error}
+          </div>
+        ) : items.length === 0 && !loading ? (
           <div className="rounded-[12px] border border-white/[0.08] bg-[#ffffff0b] py-16 text-center text-[14px] text-[#8c8c8c]">
             No titles match those filters yet. Try resetting or choosing another genre.
           </div>
-        ) : kind === "anime" ? (
-          <div className="grid grid-cols-3 gap-x-[8px] gap-y-[22px] md:grid-cols-4 lg:grid-cols-8 lg:gap-x-[10px]">
-            {filtered.map((item, idx) => (
-              <MediaCard
-                key={`${item.id}-${idx}`}
-                item={item}
-                layout="portrait"
-                metaMode="anime-type"
-                plainArt
-                showImage
-                titleScale="browse"
-                className="w-full"
-              />
-            ))}
-            {!isFiltered &&
-              compactItems.map((item) => (
-                <div key={item.id} className="lg:hidden">
-                  <div className="relative aspect-[2/3] overflow-hidden rounded-[10px] border border-white/[0.06]" style={{ backgroundColor: item.palette[0] }}>
-                    <span className="absolute inset-x-2 bottom-2 truncate text-[11.5px] font-semibold text-white">{item.title}</span>
-                  </div>
-                  <div className="mt-[3px] px-0.5 pb-[10px]">
-                    <div className="flex items-center gap-[4.2px] text-[14px] text-[#8c8c8c]">
-                      <span>Anime</span>
-                      <span className="h-[3px] w-[3px] rounded-full bg-[#8c8c8c]" aria-hidden="true" />
-                      <span>TV</span>
-                    </div>
-                    <div className="truncate text-[16px] font-semibold leading-[1.3] text-[#f2f2f2]">{item.title}</div>
-                  </div>
-                </div>
-              ))}
-          </div>
         ) : (
-          <div className="grid grid-cols-2 gap-x-[6px] gap-y-[24px] min-[1400px]:grid-cols-4">
-            {filtered.map((item, idx) => (
+          <div className={kind === "anime" ? "grid grid-cols-3 gap-x-[8px] gap-y-[22px] md:grid-cols-4 lg:grid-cols-8 lg:gap-x-[10px]" : "grid grid-cols-2 gap-x-[6px] gap-y-[24px] min-[1400px]:grid-cols-4"}>
+            {items.map((item) => (
               <MediaCard
-                key={`${item.id}-${idx}`}
+                key={item.mediaKey}
                 item={item}
-                layout="adaptive"
-                metaMode="rating"
-                plainArt
+                layout={kind === "anime" ? "portrait" : "adaptive"}
+                metaMode={kind === "anime" ? "anime-type" : "rating"}
                 titleScale="browse"
                 className="w-full"
               />
@@ -470,6 +543,8 @@ export function BrowseClient({ kind }: BrowseClientProps) {
           </div>
         )}
       </section>
+        </>
+      )}
     </main>
   );
 }

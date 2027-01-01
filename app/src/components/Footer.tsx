@@ -2,11 +2,11 @@ import React from "react";
 import Link from "next/link";
 
 const FOOTER_LINKS = [
-  { label: "Get help", href: "/#help" },
-  { label: "Terms", href: "/#terms" },
-  { label: "Privacy", href: "/#privacy" },
-  { label: "DMCA", href: "/#dmca" },
-  { label: "API", href: "/browse/movie/" },
+  { label: "Movies", href: "/browse/movie/" },
+  { label: "Shows", href: "/browse/tv/" },
+  { label: "Anime", href: "/browse/anime/" },
+  { label: "TMDB", href: "https://www.themoviedb.org/" },
+  { label: "AniList", href: "https://anilist.co/" },
 ];
 
 export function Footer() {
@@ -18,7 +18,8 @@ export function Footer() {
           className="flex flex-wrap gap-x-6 gap-y-3 text-[13px] text-[#b3b3b3]"
         >
           {FOOTER_LINKS.map((link) => (
-            <Link prefetch={false}
+            <Link
+              prefetch={false}
               key={link.label}
               href={link.href}
               className="transition-colors hover:text-white"
@@ -28,9 +29,12 @@ export function Footer() {
           ))}
         </nav>
         <p className="mt-6 max-w-[672px] text-[12px] leading-relaxed text-[#8c8c8c]">
-          Movy does not host, upload, or store any files. Titles shown here are indexed automatically from public sources and third-party services. The media stays on those platforms — we only provide links.
+          Mal-VHS is a catalog for movies, series, and anime. Movie and series data comes from TMDB. Anime data comes from AniList. Playback is limited to official YouTube trailers.
         </p>
-        <p className="mt-4 text-[12px] tabular-nums text-[#8c8c8c]">© 2026 Movy · v0.3.0</p>
+        <p className="mt-3 max-w-[672px] text-[12px] leading-relaxed text-[#8c8c8c]">
+          This product uses the TMDB API but is not endorsed or certified by TMDB.
+        </p>
+        <p className="mt-4 text-[12px] tabular-nums text-[#8c8c8c]">© 2027 Mal-VHS</p>
       </div>
     </footer>
   );
