@@ -43,6 +43,28 @@ export function WatchClient({
       : item.tmdbType === "tv" && season && episode
         ? `Season ${season} · Episode ${episode}`
         : "Movie";
+  const isAnime = item.kind === "anime";
+  const isTv = item.tmdbType === "tv";
+  const isShow = isAnime || isTv;
+
+  const params = new URLSearchParams({
+    autoplay: "true",
+    // color: "DC2626", // optional
+  });
+
+  if (isShow) {
+    params.set("nextEpisode", "true");
+    params.set("episodeSelector", "true");
+    params.set("autoplayNextEpisode", "true");
+  }
+
+  const baseUrl = isAnime
+    ? `https://www.vidy.st/anime/${item.id}/${episode ?? 1}`
+    : isTv
+      ? `https://www.vidy.st/tv/${item.id}/${season ?? 1}/${episode ?? 1}`
+      : `https://www.vidy.st/movie/${item.id}`;
+
+  const embedSrc = `${baseUrl}?${params.toString()}`;
 
   return (
     <div className="min-h-screen bg-[#0f0f0f] text-[#f2f2f2]">
@@ -85,7 +107,7 @@ export function WatchClient({
           <iframe
             ref={iframeRef}
             title={`${item.title} player`}
-            src={BIG_BUCK_BUNNY}
+            src={embedSrc}
             width="100%"
             height="500"
             frameBorder="0"
