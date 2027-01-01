@@ -89,7 +89,7 @@ export function AnimeBrowseClient() {
   useEffect(() => {
     const controller = new AbortController();
     setLatestLoading(true);
-    fetch(`/api/browse/?kind=anime&sort=newest&format=series&day=${latestPage - 1}`, { signal: controller.signal })
+    fetch(`/api/browse/?kind=anime&sort=newest&format=series&page=${latestPage}`, { signal: controller.signal })
       .then(async (response) => {
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || "Could not load latest anime");
@@ -183,7 +183,7 @@ export function AnimeBrowseClient() {
                     <button
                       key={page}
                       type="button"
-                      aria-label={page === 1 ? "Page 1, latest" : `Page ${page}`}
+                      aria-label={`Latest anime page ${page}`}
                       onClick={() => setLatestPage(page)}
                       className={`h-9 w-9 shrink-0 rounded-full text-[12px] font-medium ${
                         latestPage === page ? "bg-white text-[#0f0f0f]" : "bg-[#ffffff0b] text-[#f2f2f2]"
@@ -207,7 +207,7 @@ export function AnimeBrowseClient() {
             {latestLoading ? (
               <p className="text-[#8c8c8c]">Loading latest anime…</p>
             ) : latest.length === 0 ? (
-              <p className="text-[#8c8c8c]">No Japanese anime episodes are listed for this day.</p>
+              <p className="text-[#8c8c8c]">No latest anime titles are listed on this page.</p>
             ) : (
               <div className="grid grid-cols-3 gap-x-[8px] gap-y-[22px] md:grid-cols-4 lg:grid-cols-6 [&>*]:min-w-0">
                 {latest.map((item) => (

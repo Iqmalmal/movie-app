@@ -179,47 +179,34 @@ export async function getPopularAnime() {
   return data.Page.media.map((media) => mapMedia(media));
 }
 
-export async function getLatestAnime() {
-  return getLatestAnimeForDay(0);
+function todayFuzzyDate(date = new Date()) {
+  return date.getFullYear() * 10000 + (date.getMonth() + 1) * 100 + date.getDate();
 }
 
-export async function getLatestAnimeForDay(dayOffset = 0) {
-  const offset = Math.min(4, Math.max(0, Math.trunc(dayOffset)));
-  const start = new Date();
-  start.setHours(0, 0, 0, 0);
-  start.setDate(start.getDate() + offset);
-  const from = Math.floor(start.getTime() / 1000);
-  const to = from + 60 * 60 * 24;
-  const data = await anilistFetch<{
-    Page: {
-      airingSchedules: {
-        media?: AniListMedia | null;
-      }[];
-    };
-  }>(
-    `query ($from: Int, $to: Int) {
-      Page(page: 1, perPage: 50) {
-        airingSchedules(airingAt_greater: $from, airingAt_lesser: $to, sort: TIME) {
-          media {
-            ${LIST_FIELDS}
-            isAdult
-          }
+export async function getLatestAnime() {
+  return getLatestAnimePage(1);
+}
+
+export async function getLatestAnimePage(page = 1) {
+  const safePage = Math.min(5, Math.max(1, Math.trunc(page)));
+  const data = await anilistFetch<{ Page: { media: AniListMedia[] } }>(
+    `query ($page: Int, $startDateLesser: FuzzyDateInt) {
+      Page(page: $page, perPage: 18) {
+        media(
+          type: ANIME
+          isAdult: false
+          countryOfOrigin: JP
+          format_not: MOVIE
+          sort: START_DATE_DESC
+          startDate_lesser: $startDateLesser
+        ) {
+          ${LIST_FIELDS}
         }
       }
     }`,
-    { from: from - 1, to }
+    { page: safePage, startDateLesser: todayFuzzyDate() }
   );
-
-  const seen = new Set<number>();
-  const results: MediaItem[] = [];
-  for (const entry of data.Page.airingSchedules) {
-    const media = entry.media;
-    if (!media || media.isAdult || media.countryOfOrigin !== "JP" || media.format === "MOVIE") continue;
-    if (seen.has(media.id)) continue;
-    seen.add(media.id);
-    results.push(mapMedia(media));
-  }
-  return results;
+  return data.Page.media.map((media) => mapMedia(media));
 }
 
 export function currentAnimeSeason(date = new Date()) {

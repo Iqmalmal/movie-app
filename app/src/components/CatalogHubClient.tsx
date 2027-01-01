@@ -81,7 +81,7 @@ export function CatalogHubClient({
   const secondary = focus === "latest" ? popular : latest;
   const secondaryTitle = focus === "latest" ? `Popular ${noun}` : `Latest ${noun}`;
   const metaMode = kind === "tv" ? "episode" : "rating";
-  const heroSlides = (trending.length ? trending : focus === "latest" ? latest : popular)
+  const heroSlides = (kind === "tv" ? trending : trending.length ? trending : focus === "latest" ? latest : popular)
     .filter((item) => item.backdropPath || item.posterPath)
     .slice(0, 6);
 
@@ -147,7 +147,7 @@ export function CatalogHubClient({
           <div className="rounded-[14px] border border-white/[0.08] bg-[#181818] p-4">
             <h2 className="text-[18px] font-semibold text-white">Top 10 trending</h2>
             <p className="mt-1 text-[12px] text-[#8c8c8c]">
-              {category === "series" || kind === "movie" ? `Trending ${noun} this week` : `Popular ${noun}`}
+              {kind === "tv" ? `Latest trending ${noun}` : `Trending ${noun} this week`}
             </p>
             <div className="mt-4 space-y-3">
               {trending.length === 0 && !loading ? (

@@ -447,13 +447,61 @@ async function discoverTvCatalog(options: {
   );
 }
 
+function matchesTvCategory(item: TmdbListItem, category: TvCatalogCategory) {
+  if (category === "series") return true;
+  const filters = TV_CATEGORY_FILTERS[category];
+  const countries = item.origin_country || [];
+  const language = item.original_language || "";
+  const genres = item.genre_ids || [];
+  if (filters.country && !countries.includes(filters.country)) return false;
+  if (filters.language && language !== filters.language) return false;
+  if (filters.drama && (!genres.includes(18) || genres.includes(16))) return false;
+  return true;
+}
+
+export async function getLatestTrendingTv(category: TvCatalogCategory = "series") {
+  const pages = await Promise.all(
+    [1, 2, 3].map((page) => tmdbFetch<{ results: TmdbListItem[] }>("/trending/tv/day", { page }))
+  );
+  const seen = new Set<number>();
+  const matched: TmdbListItem[] = [];
+  for (const item of pages.flatMap((entry) => entry.results)) {
+    if (seen.has(item.id) || !matchesTvCategory(item, category)) continue;
+    seen.add(item.id);
+    matched.push(item);
+  }
+
+  if (matched.length < 10 && category !== "series") {
+    const filters = TV_CATEGORY_FILTERS[category];
+    const fallback = await discoverTvCatalog({ sort: "popular", ...filters });
+    for (const item of fallback) {
+      if (matched.length >= 10) break;
+      if (seen.has(Number(item.id))) continue;
+      seen.add(Number(item.id));
+      matched.push({
+        id: Number(item.id),
+        name: item.title,
+        overview: item.description,
+        poster_path: item.posterPath,
+        backdrop_path: item.backdropPath,
+        vote_average: item.rating,
+        first_air_date: item.airDate,
+        origin_country: item.country ? [item.country] : [],
+      });
+    }
+  }
+
+  return mapList(matched, "tv", "tv").slice(0, 10);
+}
+
 export async function getTvCategoryLists(category: TvCatalogCategory) {
   const filters = TV_CATEGORY_FILTERS[category];
-  const [latest, popular] = await Promise.all([
+  const [latest, popular, trending] = await Promise.all([
     discoverTvCatalog({ sort: "newest", ...filters }),
     discoverTvCatalog({ sort: "popular", ...filters }),
+    getLatestTrendingTv(category),
   ]);
-  return { latest, popular, trending: popular.slice(0, 10) };
+  return { latest, popular, trending };
 }
 
 export async function getTvBrowseRows() {

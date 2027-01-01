@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { MediaKind } from "@/lib/media";
-import { discoverAnime, getLatestAnimeForDay } from "@/lib/anilist";
+import { discoverAnime, getLatestAnimePage } from "@/lib/anilist";
 import { discoverBrowse, hasTmdbToken } from "@/lib/tmdb";
 
 export async function GET(request: NextRequest) {
@@ -19,7 +19,7 @@ export async function GET(request: NextRequest) {
         sort === "newest" &&
         (params.get("genre") || "All") === "All" &&
         (params.get("year") || "any year") === "any year"
-          ? await getLatestAnimeForDay(Number(params.get("day") || "0"))
+          ? await getLatestAnimePage(Number(params.get("page") || "1"))
           : await discoverAnime({
               genre: params.get("genre") || "All",
               year: params.get("year") || "any year",

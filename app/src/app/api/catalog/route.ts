@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { discoverBrowse, getPopularMovies, getPopularTv, getTrendingKind, getTvCategoryLists, hasTmdbToken, TvCatalogCategory } from "@/lib/tmdb";
+import { discoverBrowse, getLatestTrendingTv, getPopularMovies, getPopularTv, getTrendingKind, getTvCategoryLists, hasTmdbToken, TvCatalogCategory } from "@/lib/tmdb";
 
 const TV_CATEGORIES: TvCatalogCategory[] = ["series", "kdrama", "cdrama", "jdrama"];
 
@@ -19,7 +19,7 @@ export async function GET(request: NextRequest) {
     const [latest, popular, trending] = await Promise.all([
       discoverBrowse({ kind, sort: "newest" }),
       kind === "movie" ? getPopularMovies() : getPopularTv(),
-      getTrendingKind(kind),
+      kind === "tv" ? getLatestTrendingTv("series") : getTrendingKind(kind),
     ]);
     return NextResponse.json({ latest, popular, trending });
   } catch (error) {

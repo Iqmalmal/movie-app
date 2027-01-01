@@ -25,19 +25,11 @@ export function Overlays() {
     history,
     toggleWatchlist,
     notify,
-    openAuth,
-    login,
-    register,
     user,
     logout,
     lastWatchedTitle,
   } = useAppState();
 
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [name, setName] = useState("");
-  const [authError, setAuthError] = useState<string | null>(null);
-  const [authBusy, setAuthBusy] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
   const [libraryItems, setLibraryItems] = useState<MediaItem[]>([]);
   const [playerItem, setPlayerItem] = useState<MediaItem | null>(null);
@@ -138,124 +130,6 @@ export function Overlays() {
                 </div>
               )}
             </div>
-          </div>
-        </div>
-      )}
-
-      {activeModal.type === "auth" && (
-        <div
-          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
-          onClick={closeModal}
-        >
-          <div
-            className="animate-modal-in w-full max-w-[400px] rounded-[14px] border border-white/[0.12] bg-[#181818] p-6 shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="text-[20px] font-semibold text-white">
-                {activeModal.tab === "login" ? "Welcome back" : "Create account"}
-              </h3>
-              <button
-                type="button"
-                aria-label="Close"
-                onClick={closeModal}
-                className="flex h-8 w-8 items-center justify-center rounded-full text-[#b3b3b3] hover:bg-white/10 hover:text-white cursor-pointer"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            <p className="mt-1 text-[13px] text-[#8c8c8c]">
-              Save your watchlist, viewing history, and ratings to your Mal-VHS account.
-            </p>
-
-            <div className="mt-5 flex rounded-full bg-[#242424] p-1">
-              <button
-                type="button"
-                onClick={() => openAuth("login")}
-                className={`flex-1 rounded-full py-1.5 text-[13px] font-semibold transition-colors cursor-pointer ${
-                  activeModal.tab === "login" ? "bg-white text-[#0f0f0f]" : "text-[#b3b3b3]"
-                }`}
-              >
-                Login
-              </button>
-              <button
-                type="button"
-                onClick={() => openAuth("signup")}
-                className={`flex-1 rounded-full py-1.5 text-[13px] font-semibold transition-colors cursor-pointer ${
-                  activeModal.tab === "signup" ? "bg-white text-[#0f0f0f]" : "text-[#b3b3b3]"
-                }`}
-              >
-                Sign up
-              </button>
-            </div>
-
-            <form
-              className="mt-5 space-y-3.5"
-              onSubmit={async (e) => {
-                e.preventDefault();
-                setAuthError(null);
-                setAuthBusy(true);
-                try {
-                  if (activeModal.tab === "login") {
-                    await login(email, password);
-                  } else {
-                    await register(email, password, name.trim() || email.split("@")[0]);
-                  }
-                  setEmail("");
-                  setPassword("");
-                  setName("");
-                } catch (error) {
-                  setAuthError(error instanceof Error ? error.message : "Authentication failed");
-                } finally {
-                  setAuthBusy(false);
-                }
-              }}
-            >
-              {activeModal.tab === "signup" && (
-                <div>
-                  <label className="mb-1.5 block text-[12px] font-medium text-[#b3b3b3]">Name</label>
-                  <input
-                    type="text"
-                    required
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="Your name"
-                    className="h-11 w-full rounded-[8px] border border-white/[0.12] bg-[#101010] px-3.5 text-[14px] text-white placeholder-[#666] outline-none focus:border-white/40"
-                  />
-                </div>
-              )}
-              <div>
-                <label className="mb-1.5 block text-[12px] font-medium text-[#b3b3b3]">Email</label>
-                <input
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="you@example.com"
-                  className="h-11 w-full rounded-[8px] border border-white/[0.12] bg-[#101010] px-3.5 text-[14px] text-white placeholder-[#666] outline-none focus:border-white/40"
-                />
-              </div>
-              <div>
-                <label className="mb-1.5 block text-[12px] font-medium text-[#b3b3b3]">Password</label>
-                <input
-                  type="password"
-                  required
-                  minLength={8}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••"
-                  className="h-11 w-full rounded-[8px] border border-white/[0.12] bg-[#101010] px-3.5 text-[14px] text-white placeholder-[#666] outline-none focus:border-white/40"
-                />
-              </div>
-              {authError && <p className="text-[13px] text-[#ff6b6b]">{authError}</p>}
-              <button
-                type="submit"
-                disabled={authBusy}
-                className="mt-2 h-11 w-full rounded-full bg-[#c9fb00] text-[14px] font-semibold text-[#0f0f0f] transition-colors hover:bg-[#dbff4d] cursor-pointer disabled:cursor-wait disabled:opacity-70"
-              >
-                {authBusy ? "Please wait…" : activeModal.tab === "login" ? "Sign in" : "Create free account"}
-              </button>
-            </form>
           </div>
         </div>
       )}

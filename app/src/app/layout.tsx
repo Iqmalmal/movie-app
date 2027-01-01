@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
+import { ClerkProvider } from "@clerk/nextjs";
 import "./globals.css";
 import { AppStateProvider } from "@/context/AppStateContext";
 import { Overlays } from "@/components/Overlays";
@@ -25,10 +26,18 @@ export default function RootLayout({
   return (
     <html lang="en" className={inter.variable}>
       <body className="bg-[#0f0f0f] text-[#f2f2f2] antialiased">
-        <AppStateProvider>
-          {children}
-          <Overlays />
-        </AppStateProvider>
+        <ClerkProvider
+          appearance={{
+            variables: {
+              colorPrimary: "#c9fb00",
+            },
+          }}
+        >
+          <AppStateProvider>
+            {children}
+            <Overlays />
+          </AppStateProvider>
+        </ClerkProvider>
       </body>
     </html>
   );

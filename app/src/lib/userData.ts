@@ -55,37 +55,40 @@ function isConflict(error: unknown) {
   return error instanceof AppwriteException && error.code === 409;
 }
 
-export async function getCurrentUser() {
-  try {
-    return await account.get();
-  } catch {
-    return null;
+export async function openAppwriteSessionFromClerk() {
+  const response = await fetch("/api/appwrite/session/", { method: "POST" });
+  const data = (await response.json()) as {
+    tokenId?: string;
+    secret?: string;
+    userId?: string;
+    email?: string;
+    name?: string;
+    error?: string;
+  };
+  if (!response.ok || !data.tokenId || !data.secret || !data.userId) {
+    throw new Error(data.error || "Could not connect your account to the database");
   }
-}
 
-export async function registerAccount(email: string, password: string, name: string) {
-  await account.create({
-    userId: ID.unique(),
-    email,
-    password,
-    name,
-  });
-  await account.createEmailPasswordSession({ email, password });
-  return account.get();
-}
-
-export async function loginAccount(email: string, password: string) {
   try {
     await account.deleteSession({ sessionId: "current" });
   } catch {
-    // No existing session.
+    // No existing Appwrite session.
   }
-  await account.createEmailPasswordSession({ email, password });
-  return account.get();
+
+  await account.createSession({ tokenId: data.tokenId, secret: data.secret });
+  return {
+    $id: data.userId,
+    email: data.email || "",
+    name: data.name || "",
+  };
 }
 
 export async function logoutAccount() {
-  await account.deleteSession({ sessionId: "current" });
+  try {
+    await account.deleteSession({ sessionId: "current" });
+  } catch {
+    // Session may already be gone.
+  }
 }
 
 export async function ensureProfile(user: { $id: string; email: string; name?: string }) {

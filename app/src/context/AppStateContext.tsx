@@ -1,17 +1,15 @@
 "use client";
 
 import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from "react";
-import { AppwriteException, Models } from "appwrite";
+import { useClerk, useUser } from "@clerk/nextjs";
 import { MediaItem } from "@/lib/media";
 import {
   ensureProfile,
-  getCurrentUser,
   loadAccountSnapshot,
-  loginAccount,
   logoutAccount,
   mergeGuestData,
+  openAppwriteSessionFromClerk,
   recordWatchHistory,
-  registerAccount,
   clearWatchHistory,
   removeWatchHistory,
   setShowAdsPref,
@@ -62,8 +60,6 @@ interface AppStateContextValue {
   openLibrary: (tab: "history" | "watchlist" | "party") => void;
   closeModal: () => void;
   notify: (msg: string) => void;
-  login: (email: string, password: string) => Promise<void>;
-  register: (email: string, password: string, name: string) => Promise<void>;
   logout: () => Promise<void>;
 }
 
@@ -116,21 +112,17 @@ function writeGuestState(state: GuestState) {
   }
 }
 
-function toAuthUser(user: Models.User<Models.Preferences>): AuthUser {
+function toAuthUser(user: { $id: string; email: string; name?: string }): AuthUser {
   return {
     id: user.$id,
     email: user.email,
-    name: user.name || user.email.split("@")[0],
+    name: user.name || user.email.split("@")[0] || "Mal-VHS user",
   };
 }
 
-function authErrorMessage(error: unknown, fallback: string) {
-  if (error instanceof AppwriteException) return error.message || fallback;
-  if (error instanceof Error) return error.message;
-  return fallback;
-}
-
 export function AppStateProvider({ children }: { children: React.ReactNode }) {
+  const { isLoaded, isSignedIn, user: clerkUser } = useUser();
+  const clerk = useClerk();
   const [user, setUser] = useState<AuthUser | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [lastWatchedTitle, setLastWatchedTitle] = useState<string | null>(null);
@@ -170,20 +162,47 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
+    if (!isLoaded) return;
     let cancelled = false;
     const boot = async () => {
       const guest = readGuestState();
       guestRef.current = guest;
-      const current = await getCurrentUser();
-      if (cancelled) return;
-      if (current) {
-        try {
-          await applyAccountState(toAuthUser(current));
-        } catch {
-          applyGuestState(guest);
-        }
-      } else {
+      if (!isSignedIn || !clerkUser) {
+        await logoutAccount();
+        if (cancelled) return;
+        userRef.current = null;
+        setUser(null);
         applyGuestState(guest);
+        setAuthReady(true);
+        return;
+      }
+
+      const clerkAuthUser = {
+        id: clerkUser.id,
+        email: clerkUser.primaryEmailAddress?.emailAddress || clerkUser.emailAddresses[0]?.emailAddress || "",
+        name: clerkUser.fullName || clerkUser.username || clerkUser.firstName || "Mal-VHS user",
+      };
+      userRef.current = clerkAuthUser;
+      setUser(clerkAuthUser);
+
+      try {
+        const nextUser = toAuthUser(await openAppwriteSessionFromClerk());
+        if (cancelled) return;
+        const hadGuestData =
+          guest.watchlist.length > 0 || guest.history.length > 0 || Object.keys(guest.votes).length > 0;
+        if (hadGuestData) {
+          await mergeGuestData(nextUser.id, guest);
+          clearGuestState();
+          guestRef.current = { watchlist: [], history: [], votes: {}, showAds: true };
+        }
+        await applyAccountState(nextUser);
+      } catch (error) {
+        if (!cancelled) {
+          applyGuestState(guest);
+          userRef.current = clerkAuthUser;
+          setUser(clerkAuthUser);
+          setToast(error instanceof Error ? error.message : "Could not load your saved lists");
+        }
       }
       if (!cancelled) setAuthReady(true);
     };
@@ -191,7 +210,7 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [applyAccountState, applyGuestState]);
+  }, [applyAccountState, applyGuestState, clerkUser, isLoaded, isSignedIn]);
 
   const notify = useCallback((msg: string) => {
     setToast(msg);
@@ -346,9 +365,13 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     [addToHistory]
   );
 
-  const openAuth = useCallback((tab: "login" | "signup" = "login") => {
-    setActiveModal({ type: "auth", tab });
-  }, []);
+  const openAuth = useCallback(
+    (tab: "login" | "signup" = "login") => {
+      if (tab === "signup") clerk.openSignUp();
+      else clerk.openSignIn();
+    },
+    [clerk]
+  );
 
   const openLibrary = useCallback((tab: "history" | "watchlist" | "party") => {
     setActiveModal({ type: "library", tab });
@@ -358,59 +381,14 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     setActiveModal({ type: "none" });
   }, []);
 
-  const finishAuth = useCallback(
-    async (nextUser: Models.User<Models.Preferences>, mergeGuest: boolean) => {
-      const authUser = toAuthUser(nextUser);
-      await ensureProfile(nextUser);
-      if (mergeGuest) {
-        await mergeGuestData(authUser.id, guestRef.current);
-        clearGuestState();
-        guestRef.current = { watchlist: [], history: [], votes: {}, showAds: true };
-      }
-      await applyAccountState(authUser);
-    },
-    [applyAccountState]
-  );
-
-  const login = useCallback(
-    async (email: string, password: string) => {
-      try {
-        const nextUser = await loginAccount(email, password);
-        await finishAuth(nextUser, true);
-        notify(`Welcome back, ${nextUser.name || nextUser.email}`);
-        closeModal();
-      } catch (error) {
-        throw new Error(authErrorMessage(error, "Could not sign in"));
-      }
-    },
-    [closeModal, finishAuth, notify]
-  );
-
-  const register = useCallback(
-    async (email: string, password: string, name: string) => {
-      try {
-        const nextUser = await registerAccount(email, password, name);
-        await finishAuth(nextUser, true);
-        notify("Account created");
-        closeModal();
-      } catch (error) {
-        throw new Error(authErrorMessage(error, "Could not create account"));
-      }
-    },
-    [closeModal, finishAuth, notify]
-  );
-
   const logout = useCallback(async () => {
-    try {
-      await logoutAccount();
-    } catch {
-      // Session may already be gone.
-    }
+    await logoutAccount();
+    await clerk.signOut();
     userRef.current = null;
     setUser(null);
     applyGuestState(readGuestState());
     notify("Signed out");
-  }, [applyGuestState, notify]);
+  }, [applyGuestState, clerk, notify]);
 
   return (
     <AppStateContext.Provider
@@ -437,8 +415,6 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         openLibrary,
         closeModal,
         notify,
-        login,
-        register,
         logout,
       }}
     >
