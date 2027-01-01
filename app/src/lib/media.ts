@@ -64,6 +64,17 @@ export function mediaKey(source: MediaSource, id: string | number) {
   return `${source}:${id}`;
 }
 
+export function uniqueMediaItems<T extends { mediaKey: string }>(items: T[]) {
+  const seen = new Set<string>();
+  const unique: T[] = [];
+  for (const item of items) {
+    if (seen.has(item.mediaKey)) continue;
+    seen.add(item.mediaKey);
+    unique.push(item);
+  }
+  return unique;
+}
+
 export function parseMediaKey(value: string): { source: MediaSource; id: string } | null {
   const match = /^(movie|tv|anime):(\d+)$/.exec(value);
   if (!match) return null;
