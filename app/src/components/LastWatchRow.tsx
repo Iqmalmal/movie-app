@@ -12,7 +12,7 @@ export function LastWatchRow({ scope }: { scope: "home" | "anime" }) {
   const [items, setItems] = useState<MediaItem[]>([]);
 
   const scopedKeys = history.filter((entry) =>
-    scope === "anime" ? entry.startsWith("anime:") : entry.startsWith("movie:") || entry.startsWith("tv:")
+    scope === "anime" ? entry.startsWith("anime:") : true
   );
 
   useEffect(() => {

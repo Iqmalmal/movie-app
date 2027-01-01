@@ -5,8 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronLeft, Home } from "lucide-react";
 import { MediaItem, getMediaHref } from "@/lib/media";
-
-const BIG_BUCK_BUNNY = "https://www.youtube.com/embed/aqz-KE-bpKQ?autoplay=1";
+import { useAppState } from "@/context/AppStateContext";
 
 export function WatchClient({
   item,
@@ -20,6 +19,12 @@ export function WatchClient({
   const router = useRouter();
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const detailHref = getMediaHref(item);
+  const { addToHistory, authReady } = useAppState();
+
+  useEffect(() => {
+    if (!authReady) return;
+    addToHistory(item.mediaKey, item.title);
+  }, [addToHistory, authReady, item.mediaKey, item.title]);
 
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
@@ -95,25 +100,26 @@ export function WatchClient({
         </Link>
       </div>
 
-      <main className="mx-auto w-full max-w-[1120px] px-4 pb-16 pt-8 md:px-8">
-        <p className="text-[13px] font-medium uppercase tracking-[0.08em] text-[#c9fb00]">{subtitle}</p>
-        <h1 className="mt-2 text-[28px] font-bold tracking-[-0.03em] text-white md:text-[40px]">{item.title}</h1>
-        <p className="mt-2 max-w-[640px] text-[14px] leading-relaxed text-[#8c8c8c]">
-          {item.year || "—"}
-          {item.rating ? ` · ${item.rating.toFixed(1)}` : ""}
-        </p>
+      <main className="w-full pb-16 pt-8">
+        <div className="px-4 md:px-8">
+          <p className="text-[13px] font-medium uppercase tracking-[0.08em] text-[#c9fb00]">{subtitle}</p>
+          <h1 className="mt-2 text-[28px] font-bold tracking-[-0.03em] text-white md:text-[40px]">{item.title}</h1>
+          <p className="mt-2 max-w-[640px] text-[14px] leading-relaxed text-[#8c8c8c]">
+            {item.year || "—"}
+            {item.rating ? ` · ${item.rating.toFixed(1)}` : ""}
+          </p>
+        </div>
 
-        <div className="mt-6 overflow-hidden rounded-[16px] border border-white/[0.08] bg-[#181818] shadow-[0_18px_50px_rgba(0,0,0,0.45)]">
+        <div className="mt-6 w-full overflow-hidden bg-black">
           <iframe
             ref={iframeRef}
             title={`${item.title} player`}
             src={embedSrc}
             width="100%"
-            height="500"
             frameBorder="0"
             allow="autoplay *; fullscreen *"
             allowFullScreen
-            className="block h-[220px] w-full bg-black sm:h-[360px] md:h-[500px]"
+            className="block h-[75vh] w-full bg-black"
           />
         </div>
       </main>

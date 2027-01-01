@@ -107,7 +107,7 @@ export function HomeBillboard({ slides: heroSlides }: { slides: MediaItem[] }) {
                       className="mv-btn mv-btn--primary w-full md:w-auto"
                     >
                       <Play className="h-[18px] w-[18px] fill-[#0f0f0f] text-[#0f0f0f]" />
-                      Watch trailer
+                      Watch now
                     </button>
                     <Link prefetch={false} href={getMediaHref(slide)} className="flex-1 md:flex-none">
                       <span className="mv-btn mv-btn--secondary w-full md:w-auto">

@@ -39,10 +39,21 @@ export function DetailClient({ item }: { item: MediaItem }) {
   const recommendations = item.recommendations || [];
   const [seasonIndex, setSeasonIndex] = useState(0);
   const season = item.seasons?.[seasonIndex];
+  const episodes =
+    season?.episodes && season.episodes.length > 0
+      ? season.episodes
+      : Array.from({ length: season?.episodeCount || 0 }, (_, index) => ({
+          id: index + 1,
+          name: `Episode ${index + 1}`,
+          episodeNumber: index + 1,
+          seasonNumber: season?.seasonNumber || 1,
+          overview: "",
+          stillPath: null,
+        }));
   const watchHref = getWatchHref(
     item,
     season?.seasonNumber || 1,
-    season?.episodes?.[0]?.episodeNumber || 1
+    episodes[0]?.episodeNumber || 1
   );
 
   return (
@@ -143,7 +154,7 @@ export function DetailClient({ item }: { item: MediaItem }) {
                 <div className="mt-6 flex items-center gap-3">
                   <button type="button" onClick={() => router.push(watchHref)} className="mv-btn mv-btn--primary">
                     <Play className="h-[18px] w-[18px] fill-[#0f0f0f]" />
-                    Watch trailer
+                    Watch now
                   </button>
                   <button type="button" onClick={() => toggleWatchlist(item.mediaKey, item.title)} className="mv-btn mv-btn--secondary">
                     {saved ? <Check className="h-[18px] w-[18px]" /> : <Plus className="h-[18px] w-[18px]" />}
@@ -155,7 +166,7 @@ export function DetailClient({ item }: { item: MediaItem }) {
               <div className="mt-4 w-full md:hidden">
                 <button type="button" onClick={() => router.push(watchHref)} className="mv-btn mv-btn--primary w-full">
                   <Play className="h-[18px] w-[18px] fill-[#0f0f0f]" />
-                  Watch trailer
+                  Watch now
                 </button>
                 <div className="mt-5 grid grid-cols-2 gap-2 text-center">
                   <button type="button" onClick={() => toggleWatchlist(item.mediaKey, item.title)} className="flex flex-col items-center gap-1.5 text-[12px] font-medium text-white/90 cursor-pointer">
@@ -226,10 +237,20 @@ export function DetailClient({ item }: { item: MediaItem }) {
               </select>
             </div>
             <div className="space-y-3">
-              {(season?.episodes || []).map((episode) => {
+              {episodes.map((episode) => {
                 const still = tmdbImage(episode.stillPath, "w500");
+                const episodeHref = getWatchHref(
+                  item,
+                  season?.seasonNumber || episode.seasonNumber || 1,
+                  episode.episodeNumber || 1
+                );
                 return (
-                  <article key={episode.id} className="flex gap-3 rounded-[10px] border border-white/[0.06] bg-[#181818] p-3">
+                  <Link
+                    key={episode.id}
+                    prefetch={false}
+                    href={episodeHref}
+                    className="flex gap-3 rounded-[10px] border border-white/[0.06] bg-[#181818] p-3 transition-colors hover:border-white/20 hover:bg-[#202020]"
+                  >
                     <div className="h-[72px] w-[128px] shrink-0 overflow-hidden rounded-[8px] bg-[#101010]">
                       {still ? <img src={still} alt="" className="h-full w-full object-cover" /> : null}
                     </div>
@@ -239,7 +260,7 @@ export function DetailClient({ item }: { item: MediaItem }) {
                       </p>
                       <p className="mt-1 line-clamp-2 text-[13px] text-[#b3b3b3]">{episode.overview || "No episode overview."}</p>
                     </div>
-                  </article>
+                  </Link>
                 );
               })}
             </div>

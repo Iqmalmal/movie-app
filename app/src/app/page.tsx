@@ -11,7 +11,6 @@ import { SetupNotice } from "@/components/SetupNotice";
 import { LastWatchRow } from "@/components/LastWatchRow";
 import { MOVIE_GENRES } from "@/lib/media";
 import {
-  getLatestTrailer,
   getNowPlayingMovies,
   getOnTheAirTv,
   getPopularMovies,
@@ -69,7 +68,7 @@ export default async function HomePage() {
     );
   }
 
-  const [trending, nowPlaying, popularMovies, popularTv, onAir, topRated, anime, latestTrailer] =
+  const [trending, nowPlaying, popularMovies, popularTv, onAir, topRated, anime] =
     await Promise.all([
       getTrending("week"),
       getNowPlayingMovies(),
@@ -78,7 +77,6 @@ export default async function HomePage() {
       getOnTheAirTv(),
       getTopRatedMovies(),
       getPopularAnime().catch(() => []),
-      getLatestTrailer(),
     ]);
 
   const genres = MOVIE_GENRES.filter((genre) => genre !== "All").slice(0, 10);
@@ -95,31 +93,6 @@ export default async function HomePage() {
         <LastWatchRow scope="home" />
 
         <div className="layout-container md:pb-[23px] lg:pb-[14px]">
-          <section className="mt-6 md:mt-10" style={{ paddingLeft: "var(--gutter)", paddingRight: "var(--gutter)" }}>
-            <h2 className="mb-3 text-[18px] font-semibold text-[#f2f2f2] md:text-[22px]">Latest trailer</h2>
-            {latestTrailer?.trailerKey ? (
-              <div className="overflow-hidden rounded-[12px] border border-white/[0.08] bg-black">
-                <div className="aspect-video w-full">
-                  <iframe
-                    title={latestTrailer.trailerName || `${latestTrailer.title} trailer`}
-                    src={`https://www.youtube.com/embed/${latestTrailer.trailerKey}`}
-                    className="h-full w-full"
-                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                    allowFullScreen
-                  />
-                </div>
-                <p className="px-4 py-3 text-[14px] text-[#b3b3b3]">
-                  {latestTrailer.title}
-                  {latestTrailer.trailerName ? ` · ${latestTrailer.trailerName}` : ""}
-                </p>
-              </div>
-            ) : (
-              <p className="rounded-[12px] border border-white/[0.08] bg-[#181818] px-4 py-8 text-center text-[14px] text-[#8c8c8c]">
-                No official trailer is available for the current trending titles.
-              </p>
-            )}
-          </section>
-
           <TopTenRow items={trending.slice(0, 10)} />
 
           <div className="mt-8 md:mt-10">
