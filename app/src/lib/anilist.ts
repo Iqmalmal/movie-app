@@ -124,7 +124,7 @@ function mapMedia(media: AniListMedia, detailed = false): MediaItem {
     cast: castMembers?.map((person) => person.name) || [],
     castMembers,
     posterPath: media.coverImage?.extraLarge || media.coverImage?.large,
-    backdropPath: media.bannerImage || media.coverImage?.extraLarge || media.coverImage?.large,
+    backdropPath: media.bannerImage || null,
     trailerKey,
     trailerName: trailerKey ? `${titleOf(media)} trailer` : null,
     seasons:
@@ -184,7 +184,7 @@ export async function getLatestAnime() {
 }
 
 export async function getLatestAnimeForDay(dayOffset = 0) {
-  const offset = Math.min(4, Math.max(-1, Math.trunc(dayOffset)));
+  const offset = Math.min(4, Math.max(0, Math.trunc(dayOffset)));
   const start = new Date();
   start.setHours(0, 0, 0, 0);
   start.setDate(start.getDate() + offset);

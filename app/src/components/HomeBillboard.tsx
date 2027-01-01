@@ -41,7 +41,22 @@ export function HomeBillboard({ slides: heroSlides }: { slides: MediaItem[] }) {
               style={{ transform: `translate3d(${offset * 100}%, 0px, 0px)` }}
               aria-hidden={offset !== 0}
             >
-              <PosterArt item={slide} variant="backdrop" className="absolute inset-0 h-full w-full object-cover" />
+              {slide.backdropPath ? (
+                <PosterArt item={slide} variant="backdrop" className="absolute inset-0 h-full w-full object-cover" />
+              ) : (
+                <>
+                  <PosterArt
+                    item={slide}
+                    variant="poster"
+                    className="absolute inset-0 h-full w-full scale-110 object-cover blur-2xl"
+                  />
+                  <PosterArt
+                    item={slide}
+                    variant="poster"
+                    className="absolute inset-0 mx-auto h-full w-auto max-w-full object-contain"
+                  />
+                </>
+              )}
               <div
                 aria-hidden="true"
                 className="hidden md:block absolute inset-0"

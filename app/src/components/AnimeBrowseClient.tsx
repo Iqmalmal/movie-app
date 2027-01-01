@@ -46,7 +46,7 @@ export function AnimeBrowseClient() {
   const [year, setYear] = useState("any year");
   const [sort, setSort] = useState("popular");
   const [openMenu, setOpenMenu] = useState<OpenMenu>(null);
-  const [latestDay, setLatestDay] = useState(0);
+  const [latestPage, setLatestPage] = useState(1);
   const [latestLoading, setLatestLoading] = useState(true);
 
   const activeSortLabel = SORTS.find((item) => item.value === sort)?.label ?? "most popular first";
@@ -89,7 +89,7 @@ export function AnimeBrowseClient() {
   useEffect(() => {
     const controller = new AbortController();
     setLatestLoading(true);
-    fetch(`/api/browse/?kind=anime&sort=newest&format=series&day=${latestDay}`, { signal: controller.signal })
+    fetch(`/api/browse/?kind=anime&sort=newest&format=series&day=${latestPage - 1}`, { signal: controller.signal })
       .then(async (response) => {
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || "Could not load latest anime");
@@ -102,7 +102,7 @@ export function AnimeBrowseClient() {
       })
       .finally(() => setLatestLoading(false));
     return () => controller.abort();
-  }, [latestDay]);
+  }, [latestPage]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -171,43 +171,33 @@ export function AnimeBrowseClient() {
               <div className="flex min-w-0 w-full items-center gap-2 sm:w-auto">
                 <button
                   type="button"
-                  aria-label="Previous day"
-                  disabled={latestDay <= -1}
-                  onClick={() => setLatestDay((day) => Math.max(-1, day - 1))}
+                  aria-label="Previous page"
+                  disabled={latestPage <= 1}
+                  onClick={() => setLatestPage((page) => Math.max(1, page - 1))}
                   className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/10 text-white disabled:opacity-40"
                 >
                   <ChevronLeft className="h-4 w-4" />
                 </button>
                 <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto no-scrollbar sm:flex-none">
-                  {[-1, 0, 1, 2, 3, 4].map((offset) => {
-                    const date = new Date();
-                    date.setHours(0, 0, 0, 0);
-                    date.setDate(date.getDate() + offset);
-                    const label =
-                      offset === -1
-                        ? "Yesterday"
-                        : offset === 0
-                          ? "Today"
-                          : date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
-                    return (
-                      <button
-                        key={offset}
-                        type="button"
-                        onClick={() => setLatestDay(offset)}
-                        className={`h-9 shrink-0 rounded-full px-3 text-[12px] font-medium ${
-                          latestDay === offset ? "bg-white text-[#0f0f0f]" : "bg-[#ffffff0b] text-[#f2f2f2]"
-                        }`}
-                      >
-                        {label}
-                      </button>
-                    );
-                  })}
+                  {[1, 2, 3, 4, 5].map((page) => (
+                    <button
+                      key={page}
+                      type="button"
+                      aria-label={page === 1 ? "Page 1, latest" : `Page ${page}`}
+                      onClick={() => setLatestPage(page)}
+                      className={`h-9 w-9 shrink-0 rounded-full text-[12px] font-medium ${
+                        latestPage === page ? "bg-white text-[#0f0f0f]" : "bg-[#ffffff0b] text-[#f2f2f2]"
+                      }`}
+                    >
+                      {page}
+                    </button>
+                  ))}
                 </div>
                 <button
                   type="button"
-                  aria-label="Next day"
-                  disabled={latestDay >= 4}
-                  onClick={() => setLatestDay((day) => Math.min(4, day + 1))}
+                  aria-label="Next page"
+                  disabled={latestPage >= 5}
+                  onClick={() => setLatestPage((page) => Math.min(5, page + 1))}
                   className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/10 text-white disabled:opacity-40"
                 >
                   <ChevronRight className="h-4 w-4" />

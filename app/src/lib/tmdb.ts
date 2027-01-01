@@ -262,6 +262,53 @@ export async function getMovieGenres() {
   return data.genres;
 }
 
+function animeSearchQueries(title: string) {
+  const trimmed = title.trim();
+  const withoutSeason = trimmed
+    .replace(/\s+\d+(st|nd|rd|th)\s+season$/i, "")
+    .replace(/\s+season\s+\d+$/i, "")
+    .replace(/\s+part\s+\d+$/i, "")
+    .trim();
+  const beforeColon = withoutSeason.split(":")[0]?.trim();
+  return [...new Set([trimmed, withoutSeason, beforeColon].filter(Boolean))];
+}
+
+async function searchAnimeBackdrop(title: string, year: number, tmdbType: TmdbType) {
+  const path = tmdbType === "movie" ? "/search/movie" : "/search/tv";
+  const data = await tmdbFetch<{ results: TmdbListItem[] }>(path, {
+    query: title,
+    include_adult: "false",
+  });
+  const ranked = (data.results || [])
+    .filter((item) => item.backdrop_path)
+    .map((item) => {
+      const itemYear = yearFrom(item.release_date || item.first_air_date);
+      const yearDelta = year && itemYear ? Math.abs(itemYear - year) : 3;
+      const languageScore = item.original_language === "ja" ? 0 : 2;
+      return { item, score: yearDelta + languageScore };
+    })
+    .sort((a, b) => a.score - b.score);
+  const match = ranked[0]?.item;
+  if (!match?.backdrop_path) return null;
+  const matchYear = yearFrom(match.release_date || match.first_air_date);
+  const matchTitle = (match.title || match.name || "").toLowerCase();
+  const queryTitle = title.trim().toLowerCase();
+  const titlesAlign = Boolean(matchTitle) && (queryTitle.includes(matchTitle) || matchTitle.includes(queryTitle));
+  if (year && matchYear && Math.abs(matchYear - year) > 1 && !titlesAlign) {
+    return null;
+  }
+  return match.backdrop_path;
+}
+
+export async function findAnimeHeroBackdrop(title: string, year: number, tmdbType: TmdbType) {
+  if (!title.trim() || !hasTmdbToken()) return null;
+  for (const query of animeSearchQueries(title)) {
+    const backdrop = await searchAnimeBackdrop(query, year, tmdbType);
+    if (backdrop) return backdrop;
+  }
+  return null;
+}
+
 export async function searchMulti(query: string) {
   if (!query.trim()) return [];
   const data = await tmdbFetch<{ results: TmdbListItem[] }>("/search/multi", {

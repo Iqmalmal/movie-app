@@ -12,6 +12,8 @@ import {
   mergeGuestData,
   recordWatchHistory,
   registerAccount,
+  clearWatchHistory,
+  removeWatchHistory,
   setShowAdsPref,
   setVoteItem,
   setWatchlistItem,
@@ -50,6 +52,8 @@ interface AppStateContextValue {
   toast: string | null;
   toggleWatchlist: (id: string, title?: string) => void;
   addToHistory: (id: string, title?: string) => void;
+  removeFromHistory: (id: string, title?: string) => void;
+  clearHistory: (ids?: string[]) => void;
   toggleVote: (id: string, vote: "like" | "dislike") => void;
   setShowAds: (v: boolean) => void;
   toggleMuted: () => void;
@@ -245,6 +249,52 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
     [notify, persistGuest]
   );
 
+  const removeFromHistory = useCallback(
+    (id: string, title?: string) => {
+      setHistory((prev) => {
+        const next = prev.filter((entry) => entry !== id);
+        const currentUser = userRef.current;
+        if (currentUser) {
+          void removeWatchHistory(currentUser.id, id)
+            .then((latest) => {
+              setLastWatchedTitle(latest?.title || null);
+            })
+            .catch(() => {
+              notify("Could not update watch history");
+            });
+        } else {
+          persistGuest({ history: next });
+        }
+        notify(`Removed${title ? ` ${title}` : ""} from Last watch`);
+        return next;
+      });
+    },
+    [notify, persistGuest]
+  );
+
+  const clearHistory = useCallback(
+    (ids?: string[]) => {
+      setHistory((prev) => {
+        const next = ids?.length ? prev.filter((entry) => !ids.includes(entry)) : [];
+        const currentUser = userRef.current;
+        if (currentUser) {
+          void clearWatchHistory(currentUser.id, ids)
+            .then((latest) => {
+              setLastWatchedTitle(latest?.title || null);
+            })
+            .catch(() => {
+              notify("Could not clear watch history");
+            });
+        } else {
+          persistGuest({ history: next });
+        }
+        notify(ids?.length ? "Last watch cleared" : "History cleared");
+        return next;
+      });
+    },
+    [notify, persistGuest]
+  );
+
   const toggleVote = useCallback(
     (id: string, vote: "like" | "dislike") => {
       setVotes((prev) => {
@@ -377,6 +427,8 @@ export function AppStateProvider({ children }: { children: React.ReactNode }) {
         toast,
         toggleWatchlist,
         addToHistory,
+        removeFromHistory,
+        clearHistory,
         toggleVote,
         setShowAds,
         toggleMuted,

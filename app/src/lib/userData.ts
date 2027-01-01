@@ -244,6 +244,57 @@ export async function recordWatchHistory(
   });
 }
 
+async function syncLastWatched(userId: string) {
+  const historyRows = await listUserRows<HistoryRow>(TABLES.history, userId, "watchedAt");
+  const latest = historyRows[0];
+  await tablesDB.updateRow({
+    databaseId: APPWRITE_DATABASE_ID,
+    tableId: TABLES.profiles,
+    rowId: userId,
+    data: {
+      lastWatchedId: latest?.mediaId || "",
+      lastWatchedTitle: latest?.title || "",
+      lastWatchedAt: latest?.watchedAt || "",
+    },
+  });
+  return latest || null;
+}
+
+export async function removeWatchHistory(userId: string, mediaId: string) {
+  const existing = await tablesDB.listRows<HistoryRow>({
+    databaseId: APPWRITE_DATABASE_ID,
+    tableId: TABLES.history,
+    queries: [Query.equal("userId", userId), Query.equal("mediaId", mediaId), Query.limit(100)],
+  });
+  await Promise.all(
+    existing.rows.map((row) =>
+      tablesDB.deleteRow({
+        databaseId: APPWRITE_DATABASE_ID,
+        tableId: TABLES.history,
+        rowId: row.$id,
+      })
+    )
+  );
+  return syncLastWatched(userId);
+}
+
+export async function clearWatchHistory(userId: string, mediaIds?: string[]) {
+  const historyRows = await listUserRows<HistoryRow>(TABLES.history, userId, "watchedAt");
+  const targets = mediaIds?.length
+    ? historyRows.filter((row) => mediaIds.includes(row.mediaId))
+    : historyRows;
+  await Promise.all(
+    targets.map((row) =>
+      tablesDB.deleteRow({
+        databaseId: APPWRITE_DATABASE_ID,
+        tableId: TABLES.history,
+        rowId: row.$id,
+      })
+    )
+  );
+  return syncLastWatched(userId);
+}
+
 export async function setVoteItem(userId: string, mediaId: string, vote: VoteValue | null) {
   const existing = await tablesDB.listRows<VoteRow>({
     databaseId: APPWRITE_DATABASE_ID,

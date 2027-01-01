@@ -5,6 +5,7 @@ import Link from "next/link";
 import { MediaItem, getMediaHref, tmdbImage } from "@/lib/media";
 import { useAppState } from "@/context/AppStateContext";
 import { MediaCard } from "./MediaCard";
+import { HomeBillboard } from "./HomeBillboard";
 
 const CATEGORY_LABELS = {
   series: "series",
@@ -80,6 +81,9 @@ export function CatalogHubClient({
   const secondary = focus === "latest" ? popular : latest;
   const secondaryTitle = focus === "latest" ? `Popular ${noun}` : `Latest ${noun}`;
   const metaMode = kind === "tv" ? "episode" : "rating";
+  const heroSlides = (trending.length ? trending : focus === "latest" ? latest : popular)
+    .filter((item) => item.backdropPath || item.posterPath)
+    .slice(0, 6);
 
   const grid = (items: MediaItem[], keyPrefix: string) => (
     <div className="grid grid-cols-2 gap-x-[10px] gap-y-[24px] md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 [&>*]:min-w-0">
@@ -98,14 +102,14 @@ export function CatalogHubClient({
 
   return (
     <main className="min-h-screen bg-[#0f0f0f] pb-[56px] text-[14px] md:pb-[64px] md:text-[15px]">
-      <div className="h-[88px] md:h-[124px]" aria-hidden="true" />
+      <h1 className="sr-only">{title}</h1>
+      <HomeBillboard slides={heroSlides} />
       <div
-        className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_320px]"
+        className="mt-8 grid gap-8 lg:grid-cols-[minmax(0,1fr)_320px]"
         style={{ paddingLeft: "var(--gutter)", paddingRight: "var(--gutter)" }}
       >
         <div className="min-w-0">
-          <h1 className="text-[28px] font-semibold tracking-[-0.03em] text-white md:text-[36px]">{title}</h1>
-          <p className="mt-2 text-[14px] text-[#8c8c8c]">
+          <p className="text-[14px] text-[#8c8c8c]">
             Latest, recommended, and popular {noun}, with this week’s trending list.
           </p>
 
