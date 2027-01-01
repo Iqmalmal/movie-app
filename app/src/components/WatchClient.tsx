@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronLeft, Home } from "lucide-react";
@@ -17,7 +18,25 @@ export function WatchClient({
   episode?: number;
 }) {
   const router = useRouter();
+  const iframeRef = useRef<HTMLIFrameElement>(null);
   const detailHref = getMediaHref(item);
+
+  useEffect(() => {
+    const onMessage = (event: MessageEvent) => {
+      if (event.source !== iframeRef.current?.contentWindow) return;
+      if (typeof event.data !== "string") return;
+      try {
+        const payload = JSON.parse(event.data) as { event?: string; currentTime?: number };
+        if (payload.event === "timeupdate" && typeof payload.currentTime === "number") {
+          localStorage.setItem(`watch-progress:${window.location.pathname}`, String(payload.currentTime));
+        }
+      } catch {
+        // Ignore messages that are not player JSON.
+      }
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, []);
   const subtitle =
     item.kind === "anime" && episode
       ? `Episode ${episode}`
@@ -64,6 +83,7 @@ export function WatchClient({
 
         <div className="mt-6 overflow-hidden rounded-[16px] border border-white/[0.08] bg-[#181818] shadow-[0_18px_50px_rgba(0,0,0,0.45)]">
           <iframe
+            ref={iframeRef}
             title={`${item.title} player`}
             src={BIG_BUCK_BUNNY}
             width="100%"
