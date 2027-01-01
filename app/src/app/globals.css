@@ -1,0 +1,341 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-brand: #e50914;
+  --color-brand-hi: #ff4651;
+  --color-ink-100: #f2f2f2;
+  --color-ink-300: #b3b3b3;
+  --color-ink-400: #8c8c8c;
+  --color-ink-600: #4d4d4d;
+  --color-ink-700: #353535;
+  --color-ink-800: #2a2a2a;
+  --color-ink-850: #212121;
+  --color-ink-900: #181818;
+  --color-ink-950: #0f0f0f;
+  --font-sans: var(--font-inter, "Inter"), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+:root {
+  --brand: #e50914;
+  --brand-hi: #ff4651;
+  --accent-hi: #f87171;
+  --ink-100: #f2f2f2;
+  --ink-300: #b3b3b3;
+  --ink-400: #8c8c8c;
+  --ink-600: #4d4d4d;
+  --ink-700: #353535;
+  --ink-800: #2a2a2a;
+  --ink-850: #212121;
+  --ink-900: #181818;
+  --ink-950: #0f0f0f;
+  --line: #ffffff14;
+  --line-strong: #ffffff29;
+  --gutter: 24px;
+  --header-h: 56px;
+  --btn-radius: 999px;
+}
+
+@media (min-width: 768px) {
+  :root {
+    --gutter: clamp(32px, 4vw, 80px);
+    --header-h: 68px;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  background-color: var(--ink-950);
+  color: var(--ink-100);
+  font-family: var(--font-inter, "Inter"), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 16px;
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  min-height: 100vh;
+}
+
+.scroll-sentinel {
+  width: 1px;
+  height: 1px;
+  flex: 0 0 1px;
+  overflow: hidden;
+}
+
+.browse-chip {
+  background-color: #ffffff0b;
+}
+
+.browse-chip:hover {
+  background-color: #ffffff10;
+}
+
+/* Gutter helper matching original clamp(32px, 4vw, 80px) on md+, 24px on mobile */
+.gutter-x {
+  padding-left: var(--gutter);
+  padding-right: var(--gutter);
+}
+
+/* Exact original button styles */
+.mv-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 22px;
+  border-radius: 6px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.16s ease, opacity 0.16s ease;
+  border: none;
+  text-decoration: none;
+}
+
+.mv-btn:active {
+  transform: scale(0.97);
+}
+
+.mv-btn--primary {
+  background-color: #ffffff;
+  color: #0f0f0f;
+}
+
+.mv-btn--primary:hover {
+  background-color: #e6e6e6;
+}
+
+.mv-btn--secondary {
+  background-color: #6d6d6e99;
+  color: #ffffff;
+  backdrop-filter: blur(8px);
+}
+
+.mv-btn--secondary:hover {
+  background-color: #6d6d6e99;
+}
+
+.mv-btn--sm {
+  height: 32px;
+  padding: 0 12px;
+  font-size: 13px;
+  border-radius: 6px;
+  gap: 6px;
+}
+
+.mv-btn.wide-trailer {
+  height: 36px;
+  width: 117px;
+  padding: 0 14px;
+  font-size: 13px;
+  border-radius: 6px;
+  gap: 6px;
+}
+
+.search-field:focus,
+.search-field:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+/* Hide scrollbars cleanly for horizontal carousels */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Ambient subtle hero motion */
+@keyframes kenburns {
+  0% {
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+  50% {
+    transform: scale(1.045) translate3d(-0.6%, -0.4%, 0);
+  }
+  100% {
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+}
+
+.animate-kenburns {
+  animation: kenburns 22s ease-in-out infinite;
+}
+
+@keyframes modalIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-modal-in {
+  animation: modalIn 0.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes slideDown {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-slide-down {
+  animation: slideDown 0.16s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Browse underlined interactive filter trigger */
+.slot {
+  display: inline;
+}
+
+.sentence {
+  white-space: normal;
+}
+
+.filter-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.08em;
+  color: #ffffff;
+  background-color: #ffffff10;
+  border-bottom: 2px solid #ffffff52;
+  padding-bottom: 1px;
+  transition: border-color 0.15s ease, color 0.15s ease;
+  cursor: pointer;
+}
+
+.filter-trigger svg {
+  width: 0.42em;
+  height: 0.42em;
+}
+
+.filter-trigger-wrap {
+  display: inline;
+  white-space: normal;
+}
+
+.filter-trigger-wrap svg {
+  display: inline;
+  vertical-align: -0.08em;
+}
+
+.filter-trigger:hover,
+.filter-trigger[aria-expanded="true"] {
+  border-bottom-color: #ffffff;
+}
+
+/* Subtle focus ring */
+:focus-visible {
+  outline: 2px solid #e50914;
+  outline-offset: 2px;
+}
+
+.card-title::before {
+  content: attr(data-meta);
+  display: block;
+  margin-top: 3px;
+  margin-bottom: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #8c8c8c;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.3;
+}
+
+/* Top 10 corner ribbon */
+.top10-ribbon {
+  position: absolute;
+  top: 0;
+  left: 8px;
+  width: 28px;
+  padding: 5px 0 7px;
+  background-color: #e50914;
+  background-image: linear-gradient(180deg, #e50914 0%, #c80812 100%);
+  color: #ffffff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  border-radius: 0 0 6px 6px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+  z-index: 20;
+}
+
+.top10-ribbon--right {
+  left: auto;
+  right: 12px;
+}
+
+.top10-ribbon--wide {
+  width: 36px;
+  min-height: 48px;
+}
+
+.top10-ribbon span:first-child {
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 0.92;
+}
+
+.top10-ribbon span:last-child {
+  font-size: 14px;
+  font-weight: 800;
+  margin-top: 1px;
+}
+
+.header-solid {
+  opacity: 0;
+}
+
+@media (min-width: 768px) {
+  .header-browse .header-solid {
+    opacity: 0.02;
+  }
+}
+
+@media (min-width: 768px) and (max-width: 1023px) {
+  .header-home .header-solid {
+    opacity: 0.02;
+  }
+}
+
+/* Dark sleek scrollbar on desktop */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #0f0f0f;
+}
+::-webkit-scrollbar-thumb {
+  background: #2a2a2a;
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #404040;
+}
