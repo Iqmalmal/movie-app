@@ -70,6 +70,8 @@ export function WatchEpisodeList({
             entry.episodeNumber === (episode || 1) &&
             (item.kind === "anime" || (currentSeason?.seasonNumber || 1) === (season || 1));
           const still = tmdbImage(entry.stillPath, "w342");
+          const hero = tmdbImage(item.backdropPath || item.posterPath, "w780");
+          const cover = still || hero;
           return (
             <Link
               key={`${entry.seasonNumber}-${entry.episodeNumber}-${entry.id}`}
@@ -81,7 +83,16 @@ export function WatchEpisodeList({
               }`}
             >
               <div className="relative h-[52px] w-[92px] shrink-0 overflow-hidden rounded-[6px] bg-[#181818]">
-                {still ? <img src={still} alt="" className="h-full w-full object-cover" /> : null}
+                {cover ? (
+                  <img
+                    src={cover}
+                    alt=""
+                    className="h-full w-full object-cover"
+                    onError={(event) => {
+                      if (hero && event.currentTarget.src !== hero) event.currentTarget.src = hero;
+                    }}
+                  />
+                ) : null}
                 <span className="absolute bottom-1 left-1 rounded bg-black/70 px-1 text-[10px] font-semibold text-white">
                   {entry.episodeNumber}
                 </span>

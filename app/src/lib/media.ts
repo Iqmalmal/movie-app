@@ -162,8 +162,8 @@ export const ANIME_GENRES = [
 ];
 
 export const YEARS = ["any year", "2026", "2025", "2024", "2020s", "2010s", "2000s", "1990s & older"];
-export const COUNTRIES = ["anywhere", "United States", "United Kingdom", "Japan", "South Korea", "China", "Thailand", "Indonesia", "Germany"];
-export const TV_COUNTRIES = ["anywhere", "United States", "United Kingdom", "Japan", "South Korea", "China", "Germany"];
+export const COUNTRIES = ["anywhere", "United States", "United Kingdom", "Japan", "South Korea", "China", "Thailand", "Indonesia", "Malaysia", "Germany"];
+export const TV_COUNTRIES = ["anywhere", "United States", "United Kingdom", "Japan", "South Korea", "China", "Malaysia", "Germany"];
 export const SORTS = [
   { value: "popular", label: "most popular first" },
   { value: "rating", label: "highest rated first" },

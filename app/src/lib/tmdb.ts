@@ -62,6 +62,7 @@ const COUNTRY_CODES: Record<string, string> = {
   China: "CN",
   Thailand: "TH",
   Indonesia: "ID",
+  Malaysia: "MY",
   Germany: "DE",
 };
 

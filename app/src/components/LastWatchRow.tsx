@@ -68,7 +68,7 @@ export function LastWatchRow({ scope }: { scope: "home" | "anime" }) {
             </button>
             <MediaCard
               item={item}
-              layout={item.kind === "anime" ? "portrait" : "adaptive"}
+              layout="adaptive"
               metaMode={item.kind === "anime" ? "anime-type" : item.kind === "tv" ? "episode" : "rating"}
               className="w-full"
             />
