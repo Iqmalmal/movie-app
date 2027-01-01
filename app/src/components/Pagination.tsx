@@ -102,7 +102,7 @@ export function Pagination({
   const pages = pageWindow(page, totalPages);
 
   return (
-    <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <div className="flex flex-wrap items-center justify-end gap-2">
       <p className="text-[13px] text-[#8c8c8c]">
         {total} {total === 1 ? "title" : "titles"}
       </p>

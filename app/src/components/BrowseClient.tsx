@@ -553,7 +553,7 @@ export function BrowseClient({ kind }: BrowseClientProps) {
       )}
 
       <section className="gutter-x mt-8 md:mt-[63px]">
-        <div className="mb-4 mt-[11px] flex items-center justify-between md:mb-5">
+        <div className="mb-4 mt-[11px] flex flex-wrap items-center justify-between gap-3 md:mb-5">
           <p className="text-[14px] text-[#8c8c8c] md:text-[15px]">
             {loading ? "Loading titles…" : (
               <>
@@ -561,19 +561,24 @@ export function BrowseClient({ kind }: BrowseClientProps) {
               </>
             )}
           </p>
-          {isFiltered && (
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedGenre("All");
-                setYear("any year");
-                setCountry("anywhere");
-              }}
-              className="text-[13px] font-medium text-[#c9fb00] hover:underline cursor-pointer"
-            >
-              Reset filters
-            </button>
-          )}
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-3">
+            {isFiltered && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedGenre("All");
+                  setYear("any year");
+                  setCountry("anywhere");
+                }}
+                className="text-[13px] font-medium text-[#c9fb00] hover:underline cursor-pointer"
+              >
+                Reset filters
+              </button>
+            )}
+            {pagedMovieGrid && !loading && !error ? (
+              <Pagination page={page} totalPages={totalPages} total={total} onPage={setPage} />
+            ) : null}
+          </div>
         </div>
 
         {error ? (
@@ -602,9 +607,6 @@ export function BrowseClient({ kind }: BrowseClientProps) {
             ))}
           </div>
         )}
-        {pagedMovieGrid && !loading && !error ? (
-          <Pagination page={page} totalPages={totalPages} total={total} onPage={setPage} />
-        ) : null}
       </section>
         </>
       )}

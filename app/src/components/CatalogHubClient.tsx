@@ -142,7 +142,12 @@ export function CatalogHubClient({
           )}
 
           <section className="mt-8">
-            <h2 className="mb-4 text-[18px] font-semibold text-[#f2f2f2] md:text-[22px]">{title}</h2>
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <h2 className="text-[18px] font-semibold text-[#f2f2f2] md:text-[22px]">{title}</h2>
+              {!loading && !error ? (
+                <Pagination page={page} totalPages={totalPages} total={total} onPage={setPage} />
+              ) : null}
+            </div>
             <div ref={gridRef} className={`${gridClass} scroll-mt-[96px]`}>
               {loading
                 ? null
@@ -159,9 +164,6 @@ export function CatalogHubClient({
                   ))}
             </div>
             {loading ? <p className="text-[#8c8c8c]">Loading {noun}…</p> : null}
-            {!loading && !error ? (
-              <Pagination page={page} totalPages={totalPages} total={total} onPage={setPage} />
-            ) : null}
           </section>
 
           <section className="mt-10">
