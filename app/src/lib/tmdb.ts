@@ -7,6 +7,7 @@ import {
   SeasonItem,
   TmdbType,
   mediaKey,
+  uniqueMediaItems,
 } from "./media";
 
 const TMDB_BASE = "https://api.themoviedb.org/3";
@@ -107,16 +108,21 @@ async function tmdbFetch<T>(path: string, params: Record<string, string | number
     if (value !== undefined && value !== "") url.searchParams.set(key, String(value));
   }
 
-  const response = await fetch(url, {
-    headers: {
-      Authorization: `Bearer ${token()}`,
-      Accept: "application/json",
-    },
-    next: { revalidate: 1800 },
-  });
+  let response: Response | null = null;
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    response = await fetch(url, {
+      headers: {
+        Authorization: `Bearer ${token()}`,
+        Accept: "application/json",
+      },
+      next: { revalidate: 1800 },
+    });
+    if (response.status !== 429) break;
+    await new Promise((resolve) => setTimeout(resolve, 400 * (attempt + 1)));
+  }
 
-  if (!response.ok) {
-    throw new Error(`TMDB request failed (${response.status}) for ${path}`);
+  if (!response?.ok) {
+    throw new Error(`TMDB request failed (${response?.status || 0}) for ${path}`);
   }
 
   return response.json() as Promise<T>;
@@ -191,9 +197,11 @@ function isAnimeCatalogTitle(item: TmdbListItem) {
 
 function mapList(items: TmdbListItem[] = [], forcedType?: TmdbType, forcedKind?: MediaKind) {
   const source = forcedKind === "movie" || forcedKind === "tv" ? items.filter((item) => !isAnimeCatalogTitle(item)) : items;
-  return source
-    .map((item) => mapListItem(item, forcedType, forcedKind))
-    .filter((item): item is MediaItem => Boolean(item));
+  return uniqueMediaItems(
+    source
+      .map((item) => mapListItem(item, forcedType, forcedKind))
+      .filter((item): item is MediaItem => Boolean(item))
+  );
 }
 
 async function tmdbList(path: string, forcedType: TmdbType, forcedKind: MediaKind, pages = 2) {
@@ -386,6 +394,214 @@ export async function discoverBrowse(options: {
     tmdbType,
     options.kind === "anime" ? "anime" : tmdbType
   );
+}
+
+const TMDB_MAX_PAGES = 500;
+
+interface TmdbListPage {
+  results?: TmdbListItem[];
+  total_pages?: number;
+  total_results?: number;
+}
+
+export interface PagedTitles {
+  results: MediaItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+}
+
+function clampPageSize(pageSize: number) {
+  if (!Number.isFinite(pageSize)) return 20;
+  return Math.min(250, Math.max(1, Math.floor(pageSize)));
+}
+
+function clampPage(page: number) {
+  if (!Number.isFinite(page)) return 1;
+  return Math.max(1, Math.floor(page));
+}
+
+const collectedTitles = new Map<string, { expires: number; promise: Promise<MediaItem[]> }>();
+
+async function collectTmdbTitles(
+  cacheKey: string,
+  loadPage: (page: number) => Promise<TmdbListPage>,
+  forcedType: TmdbType,
+  forcedKind: MediaKind
+) {
+  const cached = collectedTitles.get(cacheKey);
+  if (cached && cached.expires > Date.now()) return cached.promise;
+
+  const promise = (async () => {
+    const first = await loadPage(1);
+    const totalPages = Math.min(Math.max(first.total_pages || 1, 1), TMDB_MAX_PAGES);
+    const raw: TmdbListItem[] = [...(first.results || [])];
+    for (let start = 2; start <= totalPages; start += 5) {
+      const batch: number[] = [];
+      for (let page = start; page < start + 5 && page <= totalPages; page += 1) batch.push(page);
+      const loaded = await Promise.all(batch.map((page) => loadPage(page)));
+      for (const entry of loaded) raw.push(...(entry.results || []));
+    }
+    return mapList(raw, forcedType, forcedKind);
+  })();
+
+  collectedTitles.set(cacheKey, { expires: Date.now() + 30 * 60 * 1000, promise });
+  try {
+    return await promise;
+  } catch (error) {
+    collectedTitles.delete(cacheKey);
+    throw error;
+  }
+}
+
+function paginateTitles(items: MediaItem[], page: number, pageSize: number): PagedTitles {
+  const size = clampPageSize(pageSize);
+  const total = items.length;
+  const totalPages = Math.max(1, Math.ceil(total / size));
+  const safePage = Math.min(clampPage(page), totalPages);
+  const start = (safePage - 1) * size;
+  return {
+    results: items.slice(start, start + size),
+    total,
+    page: safePage,
+    pageSize: size,
+    totalPages,
+  };
+}
+
+function discoverParams(options: {
+  kind: MediaKind;
+  genre?: string;
+  year?: string;
+  country?: string;
+  sort?: string;
+}) {
+  const tmdbType: TmdbType = options.kind === "movie" ? "movie" : "tv";
+  const genreMap = options.kind === "movie" ? MOVIE_GENRE_IDS : TV_GENRE_IDS;
+  const sort =
+    options.sort === "rating"
+      ? "vote_average.desc"
+      : options.sort === "newest"
+        ? tmdbType === "movie"
+          ? "primary_release_date.desc"
+          : "first_air_date.desc"
+        : "popularity.desc";
+
+  const params: Record<string, string | number | undefined> = {
+    sort_by: sort,
+    include_adult: "false",
+    "vote_count.gte": options.sort === "rating" ? 200 : options.sort === "newest" ? 10 : undefined,
+  };
+
+  if (options.sort === "newest") {
+    const today = new Date().toISOString().slice(0, 10);
+    params[tmdbType === "movie" ? "primary_release_date.lte" : "first_air_date.lte"] = today;
+  }
+
+  if (options.genre && options.genre !== "All") {
+    params.with_genres = genreMap[options.genre];
+  }
+
+  if (options.country && options.country !== "anywhere") {
+    params.with_origin_country = COUNTRY_CODES[options.country];
+  }
+
+  if (options.year && options.year !== "any year") {
+    if (options.year === "2020s") {
+      params[tmdbType === "movie" ? "primary_release_date.gte" : "first_air_date.gte"] = "2020-01-01";
+    } else if (options.year === "2010s") {
+      params[tmdbType === "movie" ? "primary_release_date.gte" : "first_air_date.gte"] = "2010-01-01";
+      params[tmdbType === "movie" ? "primary_release_date.lte" : "first_air_date.lte"] = "2019-12-31";
+    } else if (options.year === "2000s") {
+      params[tmdbType === "movie" ? "primary_release_date.gte" : "first_air_date.gte"] = "2000-01-01";
+      params[tmdbType === "movie" ? "primary_release_date.lte" : "first_air_date.lte"] = "2009-12-31";
+    } else if (options.year === "1990s & older") {
+      params[tmdbType === "movie" ? "primary_release_date.lte" : "first_air_date.lte"] = "1999-12-31";
+    } else if (/^\d{4}$/.test(options.year)) {
+      params[tmdbType === "movie" ? "primary_release_year" : "first_air_date_year"] = options.year;
+    }
+  }
+
+  return { tmdbType, params };
+}
+
+export async function discoverBrowsePage(
+  options: {
+    kind: MediaKind;
+    genre?: string;
+    year?: string;
+    country?: string;
+    sort?: string;
+  },
+  page: number,
+  pageSize: number
+) {
+  const { tmdbType, params } = discoverParams(options);
+  const items = await collectTmdbTitles(
+    `discover:${tmdbType}:${JSON.stringify(params)}`,
+    (nextPage) => tmdbFetch<TmdbListPage>(`/discover/${tmdbType}`, { ...params, page: nextPage }),
+    tmdbType,
+    tmdbType
+  );
+  return paginateTitles(items, page, pageSize);
+}
+
+function tvCatalogParams(options: {
+  sort: "popular" | "newest";
+  country?: string;
+  language?: string;
+  drama?: boolean;
+}) {
+  const today = new Date().toISOString().slice(0, 10);
+  return {
+    sort_by: options.sort === "newest" ? "first_air_date.desc" : "popularity.desc",
+    include_adult: "false",
+    "vote_count.gte": options.sort === "newest" ? 20 : 40,
+    "first_air_date.lte": options.sort === "newest" ? today : undefined,
+    with_origin_country: options.country,
+    with_original_language: options.language,
+    with_genres: options.drama ? 18 : undefined,
+    without_genres: options.drama ? 16 : undefined,
+  };
+}
+
+export async function getCatalogPage(options: {
+  kind: "movie" | "tv";
+  category: TvCatalogCategory;
+  focus: "latest" | "popular";
+  page: number;
+  pageSize: number;
+}) {
+  const sort = options.focus === "latest" ? "newest" : "popular";
+  let items: MediaItem[];
+  if (options.kind === "tv" && options.category !== "series") {
+    const filters = TV_CATEGORY_FILTERS[options.category];
+    const params = tvCatalogParams({ sort, ...filters });
+    items = await collectTmdbTitles(
+      `catalog-tv:${JSON.stringify(params)}`,
+      (page) => tmdbFetch<TmdbListPage>("/discover/tv", { ...params, page }),
+      "tv",
+      "tv"
+    );
+  } else if (options.focus === "popular") {
+    const path = options.kind === "movie" ? "/movie/popular" : "/tv/popular";
+    items = await collectTmdbTitles(
+      `catalog-popular:${path}`,
+      (page) => tmdbFetch<TmdbListPage>(path, { page }),
+      options.kind,
+      options.kind
+    );
+  } else {
+    const { tmdbType, params } = discoverParams({ kind: options.kind, sort: "newest" });
+    items = await collectTmdbTitles(
+      `catalog-latest:${tmdbType}:${JSON.stringify(params)}`,
+      (page) => tmdbFetch<TmdbListPage>(`/discover/${tmdbType}`, { ...params, page }),
+      options.kind,
+      options.kind
+    );
+  }
+  return paginateTitles(items, options.page, options.pageSize);
 }
 
 async function discoverTvRow(options: {

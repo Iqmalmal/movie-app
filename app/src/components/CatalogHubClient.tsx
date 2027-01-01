@@ -2,10 +2,11 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { MediaItem, getMediaHref, tmdbImage } from "@/lib/media";
+import { MediaItem, getMediaHref, tmdbImage, uniqueMediaItems } from "@/lib/media";
 import { useAppState } from "@/context/AppStateContext";
 import { MediaCard } from "./MediaCard";
 import { HomeBillboard } from "./HomeBillboard";
+import { Pagination, useGridPagination } from "./Pagination";
 
 const CATEGORY_LABELS = {
   series: "series",
@@ -23,11 +24,14 @@ export function CatalogHubClient({
   focus: "latest" | "popular";
   category?: keyof typeof CATEGORY_LABELS;
 }) {
-  const { history, authReady } = useAppState();
-  const [latest, setLatest] = useState<MediaItem[]>([]);
-  const [popular, setPopular] = useState<MediaItem[]>([]);
+  const { authReady } = useAppState();
+  const { gridRef, page, pageSize, setPage } = useGridPagination();
+  const [primary, setPrimary] = useState<MediaItem[]>([]);
+  const [secondary, setSecondary] = useState<MediaItem[]>([]);
   const [trending, setTrending] = useState<MediaItem[]>([]);
   const [recommended, setRecommended] = useState<MediaItem[]>([]);
+  const [total, setTotal] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -35,16 +39,34 @@ export function CatalogHubClient({
   const title = focus === "latest" ? `Latest ${noun}` : `Popular ${noun}`;
 
   useEffect(() => {
+    if (!pageSize) return;
     const controller = new AbortController();
     setLoading(true);
     setError(null);
-    fetch(`/api/catalog/?kind=${kind}&category=${category}`, { signal: controller.signal })
-      .then(async (response) => {
+    const otherFocus = focus === "latest" ? "popular" : "latest";
+    Promise.all([
+      fetch(`/api/catalog/?kind=${kind}&category=${category}&focus=${focus}&page=${page}&pageSize=${pageSize}`, {
+        signal: controller.signal,
+      }).then(async (response) => {
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || "Could not load titles");
-        setLatest(data.latest || []);
-        setPopular(data.popular || []);
-        setTrending((data.trending || []).slice(0, 10));
+        return data;
+      }),
+      fetch(`/api/catalog/?kind=${kind}&category=${category}&focus=${otherFocus}&page=1&pageSize=${pageSize}`, {
+        signal: controller.signal,
+      }).then(async (response) => {
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Could not load titles");
+        return data;
+      }),
+    ])
+      .then(([main, other]) => {
+        setPrimary(main.results || []);
+        setSecondary(other.results || []);
+        setTrending((main.trending || []).slice(0, 10));
+        setTotal(main.total || 0);
+        setTotalPages(main.totalPages || 1);
+        if (main.page && main.page !== page) setPage(main.page);
       })
       .catch((err: unknown) => {
         if ((err as { name?: string }).name === "AbortError") return;
@@ -52,13 +74,11 @@ export function CatalogHubClient({
       })
       .finally(() => setLoading(false));
     return () => controller.abort();
-  }, [kind, category]);
+  }, [kind, category, focus, page, pageSize, setPage]);
 
   useEffect(() => {
     if (!authReady || loading) return;
-    const prefix = `${kind}:`;
-    const lastKey = history.find((entry) => entry.startsWith(prefix));
-    const seedId = lastKey?.split(":")[1] || (focus === "latest" ? latest[0]?.id : popular[0]?.id);
+    const seedId = primary[0]?.id;
     if (!seedId) {
       setRecommended([]);
       return;
@@ -75,25 +95,27 @@ export function CatalogHubClient({
         setRecommended([]);
       });
     return () => controller.abort();
-  }, [authReady, focus, history, kind, latest, loading, popular]);
+  }, [authReady, kind, loading, primary]);
 
-  const primary = focus === "latest" ? latest : popular;
-  const secondary = focus === "latest" ? popular : latest;
   const secondaryTitle = focus === "latest" ? `Popular ${noun}` : `Latest ${noun}`;
   const metaMode = kind === "tv" ? "episode" : "rating";
-  const heroSlides = (kind === "tv" ? trending : trending.length ? trending : focus === "latest" ? latest : popular)
+  const heroSlides = (kind === "tv" ? trending : trending.length ? trending : primary)
     .filter((item) => item.backdropPath || item.posterPath)
     .slice(0, 6);
 
+  const gridClass =
+    "grid grid-cols-3 gap-x-1.5 gap-y-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-7 xl:grid-cols-8 2xl:grid-cols-9 [&>*]:min-w-0";
+
   const grid = (items: MediaItem[], keyPrefix: string) => (
-    <div className="grid grid-cols-2 gap-x-[10px] gap-y-[24px] md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 [&>*]:min-w-0">
-      {items.map((item) => (
+    <div className={gridClass}>
+      {uniqueMediaItems(items).map((item) => (
         <MediaCard
           key={`${keyPrefix}-${item.mediaKey}`}
           item={item}
-          layout="adaptive"
+          layout="portrait"
           metaMode={metaMode}
           titleScale="browse"
+          density="hub"
           className="w-full min-w-0"
         />
       ))}
@@ -121,7 +143,25 @@ export function CatalogHubClient({
 
           <section className="mt-8">
             <h2 className="mb-4 text-[18px] font-semibold text-[#f2f2f2] md:text-[22px]">{title}</h2>
-            {loading ? <p className="text-[#8c8c8c]">Loading {noun}…</p> : grid(primary, "primary")}
+            <div ref={gridRef} className={`${gridClass} scroll-mt-[96px]`}>
+              {loading
+                ? null
+                : uniqueMediaItems(primary).map((item) => (
+                    <MediaCard
+                      key={`primary-${item.mediaKey}`}
+                      item={item}
+                      layout="portrait"
+                      metaMode={metaMode}
+                      titleScale="browse"
+                      density="hub"
+                      className="w-full min-w-0"
+                    />
+                  ))}
+            </div>
+            {loading ? <p className="text-[#8c8c8c]">Loading {noun}…</p> : null}
+            {!loading && !error ? (
+              <Pagination page={page} totalPages={totalPages} total={total} onPage={setPage} />
+            ) : null}
           </section>
 
           <section className="mt-10">

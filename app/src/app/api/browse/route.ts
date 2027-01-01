@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { MediaKind } from "@/lib/media";
 import { discoverAnime, getLatestAnimePage } from "@/lib/anilist";
-import { discoverBrowse, hasTmdbToken } from "@/lib/tmdb";
+import { discoverBrowse, discoverBrowsePage, hasTmdbToken } from "@/lib/tmdb";
 
 export async function GET(request: NextRequest) {
   const params = request.nextUrl.searchParams;
@@ -33,13 +33,19 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "TMDB_TOKEN is not set" }, { status: 503 });
     }
 
-    const results = await discoverBrowse({
+    const options = {
       kind,
       genre: params.get("genre") || "All",
       year: params.get("year") || "any year",
       country: params.get("country") || "anywhere",
       sort: params.get("sort") || "popular",
-    });
+    };
+    const pageSize = Number(params.get("pageSize") || "0");
+    if (pageSize > 0) {
+      const paged = await discoverBrowsePage(options, Number(params.get("page") || "1"), pageSize);
+      return NextResponse.json(paged);
+    }
+    const results = await discoverBrowse(options);
     return NextResponse.json({ results });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Browse failed";

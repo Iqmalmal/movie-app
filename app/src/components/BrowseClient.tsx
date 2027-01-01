@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { ChevronDown, ChevronRight, Check } from "lucide-react";
 import {
   ANIME_GENRES,
@@ -17,6 +17,7 @@ import {
 } from "@/lib/media";
 import { ScrollRow } from "./ScrollRow";
 import { MediaCard } from "./MediaCard";
+import { Pagination, useGridPagination } from "./Pagination";
 
 interface BrowseClientProps {
   kind: MediaKind;
@@ -73,6 +74,7 @@ function seeAllHref(kind: MediaKind, title: string) {
 
 export function BrowseClient({ kind }: BrowseClientProps) {
   const router = useRouter();
+  const pathname = usePathname() || "/browse/movie/";
   const [selectedGenre, setSelectedGenre] = useState("All");
   const [year, setYear] = useState("any year");
   const [country, setCountry] = useState("anywhere");
@@ -84,7 +86,12 @@ export function BrowseClient({ kind }: BrowseClientProps) {
   const [filteredPopular, setFilteredPopular] = useState<MediaItem[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [total, setTotal] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
   const headerRef = useRef<HTMLDivElement>(null);
+  const { gridRef, page, pageSize, setPage, resetPage } = useGridPagination();
+  const previousFilters = useRef<string | null>(null);
+  const [urlFiltersReady, setUrlFiltersReady] = useState(false);
 
   const genres = kind === "movie" ? MOVIE_GENRES : kind === "tv" ? TV_GENRES : ANIME_GENRES;
   const countries = kind === "tv" ? TV_COUNTRIES : COUNTRIES;
@@ -96,7 +103,14 @@ export function BrowseClient({ kind }: BrowseClientProps) {
       const match = genres.find((item) => item.toLowerCase() === g.toLowerCase());
       if (match) setSelectedGenre(match);
     }
-  }, [genres]);
+    const nextYear = params.get("year");
+    if (nextYear && YEARS.includes(nextYear)) setYear(nextYear);
+    const nextCountry = params.get("country");
+    if (nextCountry && countries.includes(nextCountry)) setCountry(nextCountry);
+    const nextSort = params.get("sort");
+    if (nextSort && SORTS.some((item) => item.value === nextSort)) setSort(nextSort);
+    setUrlFiltersReady(true);
+  }, [genres, countries]);
 
   useEffect(() => {
     const onDown = (e: MouseEvent) => {
@@ -112,6 +126,33 @@ export function BrowseClient({ kind }: BrowseClientProps) {
     kind === "tv" && selectedGenre === "All" && year === "any year" && country === "anywhere" && sort === "popular";
   const showMovieDefault =
     kind === "movie" && selectedGenre === "All" && year === "any year" && country === "anywhere" && sort === "popular";
+  const pagedMovieGrid = kind === "movie" && !showMovieDefault;
+
+  useEffect(() => {
+    if (!urlFiltersReady) return;
+    const key = `${selectedGenre}|${year}|${country}|${sort}`;
+    if (previousFilters.current === null) {
+      previousFilters.current = key;
+      return;
+    }
+    if (previousFilters.current !== key) {
+      previousFilters.current = key;
+      const params = new URLSearchParams(window.location.search);
+      if (selectedGenre !== "All") params.set("genre", selectedGenre);
+      else params.delete("genre");
+      if (year !== "any year") params.set("year", year);
+      else params.delete("year");
+      if (country !== "anywhere") params.set("country", country);
+      else params.delete("country");
+      if (sort !== "popular") params.set("sort", sort);
+      else params.delete("sort");
+      params.delete("page");
+      const query = params.toString();
+      const path = window.location.pathname || pathname;
+      router.replace(query ? `${path}?${query}` : path, { scroll: false });
+      resetPage();
+    }
+  }, [selectedGenre, year, country, sort, resetPage, urlFiltersReady, pathname, router]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -142,33 +183,47 @@ export function BrowseClient({ kind }: BrowseClientProps) {
       country,
     };
 
-    const loadBrowse = (nextSort: string) => {
+    const loadBrowse = (nextSort: string, paging?: { page: number; pageSize: number }) => {
       const params = new URLSearchParams({ ...baseParams, sort: nextSort });
+      if (paging) {
+        params.set("page", String(paging.page));
+        params.set("pageSize", String(paging.pageSize));
+      }
       return fetch(`/api/browse/?${params.toString()}`, { signal: controller.signal }).then(async (response) => {
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || "Could not load titles");
-        return (data.results || []) as MediaItem[];
+        return data as { results?: MediaItem[]; total?: number; totalPages?: number; page?: number };
       });
     };
 
+    if (pagedMovieGrid && !pageSize) {
+      setLoading(true);
+      return;
+    }
+
     const request = showMovieDefault
       ? Promise.all([loadBrowse("newest"), loadBrowse("popular")]).then(([latestResults, popularResults]) => {
-          setFilteredLatest(latestResults);
-          setFilteredPopular(popularResults);
+          setFilteredLatest(latestResults.results || []);
+          setFilteredPopular(popularResults.results || []);
           setItems([]);
           setTvRows(null);
         })
       : kind === "tv" || kind === "movie"
-        ? Promise.all([loadBrowse("newest"), loadBrowse("popular"), loadBrowse(sort)]).then(
-            ([latestResults, popularResults, gridResults]) => {
-              setFilteredLatest(latestResults);
-              setFilteredPopular(popularResults);
-              setItems(gridResults);
-              setTvRows(null);
-            }
-          )
-        : loadBrowse(sort).then((results) => {
-            setItems(results);
+        ? Promise.all([
+            loadBrowse("newest"),
+            loadBrowse("popular"),
+            loadBrowse(sort, pagedMovieGrid ? { page, pageSize } : undefined),
+          ]).then(([latestResults, popularResults, gridResults]) => {
+            setFilteredLatest(latestResults.results || []);
+            setFilteredPopular(popularResults.results || []);
+            setItems(gridResults.results || []);
+            setTotal(gridResults.total || gridResults.results?.length || 0);
+            setTotalPages(gridResults.totalPages || 1);
+            setTvRows(null);
+            if (pagedMovieGrid && gridResults.page && gridResults.page !== page) setPage(gridResults.page);
+          })
+        : loadBrowse(sort).then((data) => {
+            setItems(data.results || []);
             setTvRows(null);
             setFilteredLatest([]);
             setFilteredPopular([]);
@@ -184,7 +239,7 @@ export function BrowseClient({ kind }: BrowseClientProps) {
       })
       .finally(() => setLoading(false));
     return () => controller.abort();
-  }, [kind, selectedGenre, year, country, sort, showTvRows, showMovieDefault]);
+  }, [kind, selectedGenre, year, country, sort, showTvRows, showMovieDefault, pagedMovieGrid, page, pageSize, setPage]);
 
   const trendingItems = useMemo(() => items.slice(0, kind === "tv" ? 15 : 24), [items, kind]);
   const typeLabel = kind === "movie" ? "movies" : kind === "tv" ? "series" : "anime";
@@ -430,16 +485,17 @@ export function BrowseClient({ kind }: BrowseClientProps) {
               <section key={title}>
                 <RowHeading title={title} href={href} />
                 <div
-                  className="grid grid-cols-3 gap-x-[8px] gap-y-[22px] md:grid-cols-4 lg:grid-cols-6 [&>*]:min-w-0"
+                  className="grid grid-cols-3 gap-x-1.5 gap-y-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-11 [&>*]:min-w-0"
                   style={{ paddingLeft: "var(--gutter)", paddingRight: "var(--gutter)" }}
                 >
-                  {rowItems.slice(0, 18).map((item) => (
+                  {rowItems.slice(0, 33).map((item) => (
                     <MediaCard
                       key={`${title}-${item.mediaKey}`}
                       item={item}
                       layout="portrait"
                       metaMode="rating"
                       titleScale="browse"
+                      density="hub"
                       className="w-full min-w-0"
                     />
                   ))}
@@ -501,7 +557,7 @@ export function BrowseClient({ kind }: BrowseClientProps) {
           <p className="text-[14px] text-[#8c8c8c] md:text-[15px]">
             {loading ? "Loading titles…" : (
               <>
-                Showing <strong className="font-semibold text-white">{items.length}</strong> titles
+                Showing <strong className="font-semibold text-white">{pagedMovieGrid ? total : items.length}</strong> titles
               </>
             )}
           </p>
@@ -524,24 +580,31 @@ export function BrowseClient({ kind }: BrowseClientProps) {
           <div className="rounded-[12px] border border-white/[0.08] bg-[#ffffff0b] py-16 text-center text-[14px] text-[#8c8c8c]">
             {error}
           </div>
-        ) : items.length === 0 && !loading ? (
+        ) : items.length === 0 && !loading && (!pagedMovieGrid || pageSize > 0) ? (
           <div className="rounded-[12px] border border-white/[0.08] bg-[#ffffff0b] py-16 text-center text-[14px] text-[#8c8c8c]">
             No titles match those filters yet. Try resetting or choosing another genre.
           </div>
         ) : (
-          <div className={kind === "anime" ? "grid grid-cols-3 gap-x-[8px] gap-y-[22px] md:grid-cols-4 lg:grid-cols-8 lg:gap-x-[10px]" : "grid grid-cols-2 gap-x-[6px] gap-y-[24px] min-[1400px]:grid-cols-4"}>
+          <div
+            ref={pagedMovieGrid ? gridRef : undefined}
+            className="grid scroll-mt-[96px] grid-cols-3 gap-x-1.5 gap-y-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-11 [&>*]:min-w-0"
+          >
             {items.map((item) => (
               <MediaCard
                 key={item.mediaKey}
                 item={item}
-                layout={kind === "anime" ? "portrait" : "adaptive"}
-                metaMode={kind === "anime" ? "anime-type" : "rating"}
+                layout="portrait"
+                metaMode={kind === "anime" ? "anime-type" : kind === "tv" ? "episode" : "rating"}
                 titleScale="browse"
-                className="w-full"
+                density="hub"
+                className="w-full min-w-0"
               />
             ))}
           </div>
         )}
+        {pagedMovieGrid && !loading && !error ? (
+          <Pagination page={page} totalPages={totalPages} total={total} onPage={setPage} />
+        ) : null}
       </section>
         </>
       )}
